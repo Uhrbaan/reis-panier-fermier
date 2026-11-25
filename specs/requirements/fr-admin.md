@@ -4,7 +4,7 @@
 * **ID:** `C3-F1`
 * **A2 status:** Included
 * **Description:** An administrator reviews newly created farm pages and manually validates or rejects their publication on the map.
-* **Acceptance criteria:** Approval moves the farm status from `PENDING_APPROVAL` to `APPROVED` and makes it visible on the public map (`C1-F1`); rejection moves it to `REJECTED`.
+* **Acceptance criteria:** Approval moves the farm status from `PENDING_APPROVAL` to `APPROVED` and makes it visible on the public map (`C1-F1`); rejection moves it to `REJECTED`. The administrator can display the geocoded position of a pending farm on a map before deciding, so an implausible location is caught at validation time rather than after publication.
 
 ## C3-F2 - Order notifications
 * **ID:** `C3-F2`

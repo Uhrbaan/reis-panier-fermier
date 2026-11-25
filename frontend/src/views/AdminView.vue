@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { fetchPendingFarms, setFarmStatus, paymentMethodLabel, type Farm } from "../api";
 import { authState, clearSession, currentRole } from "../auth";
 import AuthModal from "../components/AuthModal.vue";
+import FarmLocationMap from "../components/FarmLocationMap.vue";
 
 /**
  * Administrator area (`C3-F1`).
@@ -23,6 +24,16 @@ const notice = ref<string | null>(null);
 const isAdmin = computed(() => currentRole.value === "ADMIN");
 const isLoggedIn = computed(() => authState.token !== null);
 
+/**
+ * Farm whose position is currently drawn on the map.
+ *
+ * MapLibre allocates one WebGL context per `Map`, and browsers only allow a
+ * handful, so a single map is mounted — inside the article of the farm the
+ * admin is inspecting — and moved by changing `focusedId`. Mounting a map per
+ * pending farm would break as soon as a few are queued.
+ */
+const focusedId = ref<number | null>(null);
+const focusedFarm = computed(() => farms.value.find((f) => f.id === focusedId.value) ?? null);
 async function load() {
   if (!isAdmin.value) return;
 
@@ -30,6 +41,9 @@ async function load() {
   errorMsg.value = null;
   try {
     farms.value = await fetchPendingFarms();
+    // The map lives in its own panel: a farm that is no longer pending must not
+    // keep it open with stale coordinates.
+    if (!farms.value.some((f) => f.id === focusedId.value)) focusedId.value = null;
   } catch (err) {
     errorMsg.value =
       err instanceof Error ? err.message : "Impossible de charger les fermes en attente.";
@@ -47,6 +61,7 @@ async function decide(farm: Farm, status: "APPROVED" | "REJECTED") {
     await setFarmStatus(farm.id, status);
     // Drop it from the queue locally: the endpoint only ever returns pending farms.
     farms.value = farms.value.filter((f) => f.id !== farm.id);
+    if (focusedId.value === farm.id) focusedId.value = null;
     notice.value =
       status === "APPROVED"
         ? `« ${farm.name} » est approuvée et désormais visible sur la carte.`
@@ -61,6 +76,7 @@ async function decide(farm: Farm, status: "APPROVED" | "REJECTED") {
 function logout() {
   clearSession();
   farms.value = [];
+  focusedId.value = null;
   notice.value = null;
   errorMsg.value = null;
 }
@@ -138,6 +154,37 @@ onMounted(load);
         </button>
       </div>
 
+      <!-- Contrôle C3-F1 : vérifier la position géocodée avant d'approuver une
+           vitrine (ADR-02 — un centroïde de code postal tombe parfois dans un lac). -->
+      <section
+        v-if="focusedFarm"
+        class="rounded-lg border border-green-200 bg-white p-4 shadow-sm"
+        data-testid="farm-location-panel"
+      >
+        <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-base font-semibold text-gray-900">
+            Vérification de la position — {{ focusedFarm.name }}
+          </h2>
+          <button
+            type="button"
+            class="text-xs font-semibold text-green-700 hover:underline"
+            @click="focusedId = null"
+          >
+            Fermer
+          </button>
+        </div>
+        <p class="mb-2 text-sm text-gray-600">{{ focusedFarm.address }}</p>
+        <FarmLocationMap
+          :latitude="focusedFarm.latitude"
+          :longitude="focusedFarm.longitude"
+          :label="focusedFarm.name"
+        />
+        <p class="mt-2 text-xs text-gray-500">
+          Si le repère ne correspond pas à l'exploitation, rejette la vitrine :
+          le producteur corrigera son adresse et la resoumettra (C2-F4).
+        </p>
+      </section>
+
       <p v-if="loading" class="py-8 text-center text-sm text-gray-500">
         Chargement des fermes en attente…
       </p>
@@ -154,6 +201,17 @@ onMounted(load);
         :key="farm.id"
         class="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm"
       >
+        <div class="space-y-3 p-4">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 class="text-lg font-bold text-gray-900">{{ farm.name }}</h2>
+            <span
+              class="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs text-amber-800"
+            >
+              {{ farm.status }}
+            </span>
+          </div>
+        </div>
+
         <img
           v-if="farm.bannerUrl"
           :src="farm.bannerUrl"
@@ -168,14 +226,24 @@ onMounted(load);
         </div>
 
         <div class="space-y-3 p-4">
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 class="text-lg font-bold text-gray-900">{{ farm.name }}</h2>
-            <span
-              class="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs text-amber-800"
+          <div class="flex items-center justify-between">
+            <p class="text-xs uppercase tracking-wide text-gray-500">Position</p>
+            <a
+              :href="`https://www.openstreetmap.org/?mlat=${farm.latitude}&mlon=${farm.longitude}#map=17/${farm.latitude}/${farm.longitude}`"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-xs font-semibold text-green-700 hover:underline"
             >
-              {{ farm.status }}
-            </span>
+              Ouvrir en grand ↗
+            </a>
           </div>
+          <button
+            type="button"
+            class="w-full rounded border border-dashed border-green-600 bg-green-50 px-3 py-2 text-sm font-semibold text-green-800 hover:bg-green-100"
+            @click="focusedId = farm.id"
+          >
+            Vérifier la position sur la carte
+          </button>
 
           <dl class="grid gap-2 text-sm sm:grid-cols-2">
             <div>

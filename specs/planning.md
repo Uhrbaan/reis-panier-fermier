@@ -53,6 +53,9 @@
   * `frontend/src/views/AdminView.vue`: FIFO-sorted queue, a card per farm (banner, address, coordinates, opening hours, payments, description rendered from `descriptionHtml`, catalogue), **Approve** / **Reject** buttons with a per-farm `busy` state and a confirmation message.
   * Handles the 3 states: not connected (→ `AuthModal`), connected without the `ADMIN` role (→ explicit message), admin (→ the queue).
   * The producer-side status banner immediately reflects the outcome (the producer sees `REJECTED`, corrects the data, and the farm returns to `PENDING_APPROVAL`).
+  * **Position check before approval:** each card has "Vérifier la position sur la carte", which opens a map panel (`frontend/src/components/FarmLocationMap.vue`) centred on the geocoded coordinates. The server-side geocoder (`ADR-02`) can confidently return the centroid of a postal code, so a farm can end up in the middle of a lake; the admin now sees the pin before publishing. A link to the full OpenStreetMap view is kept as a fallback if the tiles cannot load.
+  * Only one `Map` is mounted at a time (`focusedId`), inside a panel above the queue: one WebGL context per pending farm would hit the browser's canvas limit. The panel closes itself when the farm is approved/rejected or disappears from a refresh.
+  * `frontend/src/maplibre.ts`: the MapLibre loader moved out of `ClientView.vue` and made idempotent (one cached promise, one script tag), so the client map and the admin map cannot load two copies of the library.
 
 ## Week 3: Client Flow & Basket Negotiation (Map, Order, Adjustment)
 * [X] **T3.1 (Dev A):** Integrate the MapLibre GL JS + OpenStreetMap interactive map showing only approved farms (`C1-F1`) and the farm detail view (`C1-F2`). — **Done (`941ec98` + `c8e73d5`)**

@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import { fetchApprovedFarms, paymentMethodLabel, type Farm } from "../api";
+import { loadMapLibre } from "../maplibre";
 
 const router = useRouter();
 const mapContainer = ref<HTMLElement | null>(null);
@@ -9,23 +10,6 @@ const farms = ref<Farm[]>([]);
 const loading = ref(true);
 const error = ref<string | null>(null);
 let map: any = null;
-
-
-function loadMapLibre(): Promise<any> {
-  return new Promise((resolve) => {
-    if ((window as any).maplibregl) return resolve((window as any).maplibregl);
-
-    const link = Object.assign(document.createElement("link"), {
-      rel: "stylesheet",
-      href: "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css",
-    });
-    const script = Object.assign(document.createElement("script"), {
-      src: "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js",
-      onload: () => resolve((window as any).maplibregl),
-    });
-    document.head.append(link, script);
-  });
-}
 
 /**
  * Escape text before interpolating it into an `innerHTML` template.
