@@ -4,7 +4,7 @@
 // The visitor only ever sees their own baskets: the server scopes the query by
 // account or device session (ADR-10), so this view never filters anything itself.
 
-import { onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import {
   basketStatusLabel,
   fetchMyBaskets,
@@ -21,23 +21,65 @@ const loadError = ref<string | null>(null);
 const busyId = ref<number | null>(null);
 const actionError = ref<string | null>(null);
 
+/**
+ * Refresh interval, same cadence as the notification bell.
+ *
+ * The page must stay live: the producer can adjust an offer or close the order
+ * as collected while the visitor has this page open. Without polling, "marked
+ * as collected" never appeared here — it only showed up after a full reload.
+ */
+const REFRESH_MS = 30_000;
+let timer: number | undefined;
+
 // No login required: the guest session cookie identifies the device (ADR-10),
 // so an anonymous visitor sees the baskets they placed here.
-async function loadBaskets() {
-  loading.value = true;
-  loadError.value = null;
+async function loadBaskets(options: { silent?: boolean } = {}) {
+  // A background refresh must not flash "Chargement…" over a rendered list, and
+  // must not replace it with an error banner if one poll fails.
+  if (!options.silent) {
+    loading.value = true;
+    loadError.value = null;
+  }
 
   try {
     baskets.value = await fetchMyBaskets();
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : "Chargement impossible.";
+    if (!options.silent) {
+      loadError.value = error instanceof Error ? error.message : "Chargement impossible.";
+    }
   } finally {
-    loading.value = false;
+    if (!options.silent) loading.value = false;
+  }
+}
+
+function startPolling() {
+  if (timer !== undefined) return;
+  timer = window.setInterval(() => {
+    // Never swap the list under the visitor's cursor while they are answering
+    // an offer: a status change mid-click would be confusing.
+    if (busyId.value === null && document.visibilityState === "visible") {
+      void loadBaskets({ silent: true });
+    }
+  }, REFRESH_MS);
+}
+
+/** Coming back to the tab is the most likely moment the state has changed. */
+function onVisibilityChange() {
+  if (document.visibilityState === "visible" && busyId.value === null) {
+    void loadBaskets({ silent: true });
   }
 }
 
 onMounted(() => {
   void loadBaskets();
+  startPolling();
+  document.addEventListener("visibilitychange", onVisibilityChange);
+});
+
+onBeforeUnmount(() => {
+  if (timer !== undefined) window.clearInterval(timer);
+  timer = undefined;
+  document.removeEventListener("visibilitychange", onVisibilityChange);
 });
 
 async function respond(basket: Basket, accept: boolean) {
@@ -80,6 +122,11 @@ function reload() {
   void loadBaskets();
   void refreshBasketHint();
 }
+
+/** True while at least one order is still being negotiated. */
+function hasPending(): boolean {
+  return baskets.value.some((b) => b.status === "PENDING_FARMER");
+}
 </script>
 
 <template>
@@ -88,24 +135,36 @@ function reload() {
       <router-link to="/" class="text-sm text-brand-700 hover:underline">← Retour à la carte</router-link>
     </nav>
 
-    <h1 class="text-2xl font-bold tracking-tight text-ink">Mes paniers</h1>
-    <p class="mb-6 mt-1 text-sm text-ink-muted">
-      Le producteur retire les articles indisponibles et vous transmet une offre finale à accepter
-      ou refuser.
-    </p>
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-ink">Mes paniers</h1>
+        <p class="mt-1 text-sm text-ink-muted">
+          Le producteur retire les articles indisponibles et vous transmet une offre finale à
+          accepter ou refuser.
+        </p>
+      </div>
+      <button
+        v-if="!loading && !loadError"
+        type="button"
+        class="rounded-lg border border-line px-3 py-1.5 text-sm text-ink transition hover:bg-surface-muted"
+        @click="reload"
+      >
+        Rafraîchir
+      </button>
+    </div>
 
-    <div v-if="loading" class="p-8 text-center text-ink-muted">Chargement…</div>
+    <div v-if="loading" class="mt-6 p-8 text-center text-ink-muted">Chargement…</div>
 
     <div
       v-else-if="loadError"
-      class="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800"
+      class="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800"
     >
       {{ loadError }}
     </div>
 
     <div
       v-else-if="baskets.length === 0"
-      class="rounded-xl border border-dashed border-line bg-surface-muted p-8 text-center"
+      class="mt-6 rounded-xl border border-dashed border-line bg-surface-muted p-8 text-center"
     >
       <p class="text-2xl" aria-hidden="true">🧺</p>
       <p class="mt-2 font-semibold text-ink">Aucun panier sur cet appareil.</p>
@@ -119,12 +178,16 @@ function reload() {
 
     <p
       v-if="actionError"
-      class="mb-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800"
+      class="mt-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800"
     >
       {{ actionError }}
     </p>
 
-    <ul class="space-y-4">
+    <p v-if="hasPending()" class="mt-4 text-xs text-ink-muted">
+      Cette page se met à jour automatiquement toutes les 30 secondes.
+    </p>
+
+    <ul class="mt-4 space-y-4">
       <li
         v-for="basket in baskets"
         :key="basket.id"

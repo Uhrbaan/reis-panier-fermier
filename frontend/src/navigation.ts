@@ -18,10 +18,11 @@ import { currentRole, isAuthenticated } from "./auth";
 export const hasBaskets = ref(false);
 
 /**
- * Re-read the basket count hint.
+ * Re-read whether this device or account holds at least one basket.
  *
- * Failures are swallowed: a navigation hint is not worth an error message on
- * every page, and the "Mes paniers" page reports its own errors properly.
+ * Used by the navbar to decide whether "Mes paniers" is useful. The list itself
+ * is a single call, so this doubles as the refresh after an order was placed;
+ * the navigation store deliberately keeps only the boolean.
  */
 export async function refreshBasketHint(): Promise<void> {
   try {
