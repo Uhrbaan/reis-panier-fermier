@@ -19,7 +19,7 @@ const props = defineProps<{
   /** Which tab to open on mount. */
   initialMode?: "login" | "register";
   /** Restricts registration to a role (used by the producer area). */
-  forcedRole?: "CLIENT" | "FARMER";
+  forcedRole?: "FARMER";
 }>();
 
 const mode = ref<"login" | "register">(props.initialMode ?? "login");
@@ -28,7 +28,9 @@ const form = reactive({
   name: "",
   email: "",
   password: "",
-  role: (props.forcedRole ?? "CLIENT") as "CLIENT" | "FARMER",
+  // Producers are the only role that can register: buying needs no account at
+  // all (ADR-10), and administrators are seeded, never self-registered.
+  role: (props.forcedRole ?? "FARMER") as "FARMER",
 });
 
 const pending = ref(false);
@@ -125,32 +127,32 @@ async function submit() {
 </script>
 
 <template>
-  <section class="mx-auto max-w-md rounded-lg border border-gray-200 bg-white p-6 text-left shadow-sm">
-    <h2 class="mb-1 text-xl font-bold text-gray-900">{{ title }}</h2>
-    <p class="mb-5 text-sm text-gray-500">
+  <section class="mx-auto max-w-md rounded-xl border border-line bg-surface p-6 text-left shadow-sm">
+    <h2 class="mb-1 text-xl font-bold text-ink">{{ title }}</h2>
+    <p class="mb-5 text-sm text-ink-muted">
       {{
         isRegister
-          ? "Un compte suffit pour demander des paniers ou vendre tes produits."
-          : "Connecte-toi pour accéder à ton espace."
+          ? "Crée ton compte producteur pour présenter ta ferme et recevoir des demandes de panier."
+          : "Connexion réservée aux producteurs et aux administrateurs."
       }}
     </p>
 
-    <div class="mb-5 flex rounded border border-gray-300 text-sm">
+    <div class="mb-5 flex overflow-hidden rounded-lg border border-line text-sm">
       <button
         type="button"
-        class="flex-1 px-3 py-1.5"
-        :class="mode === 'login' ? 'bg-gray-100 font-semibold' : 'text-gray-600'"
+        class="flex-1 px-3 py-1.5 transition"
+        :class="mode === 'login' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-ink-muted hover:bg-surface-muted'"
         @click="switchMode('login')"
       >
         Se connecter
       </button>
       <button
         type="button"
-        class="flex-1 border-l border-gray-300 px-3 py-1.5"
-        :class="mode === 'register' ? 'bg-gray-100 font-semibold' : 'text-gray-600'"
+        class="flex-1 border-l border-line px-3 py-1.5 transition"
+        :class="mode === 'register' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-ink-muted hover:bg-surface-muted'"
         @click="switchMode('register')"
       >
-        Créer un compte
+        Créer un compte producteur
       </button>
     </div>
 
@@ -158,13 +160,13 @@ async function submit() {
       <div
         v-if="errorMsg"
         role="alert"
-        class="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+        class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
       >
         {{ errorMsg }}
       </div>
 
       <div v-if="isRegister">
-        <label for="auth-name" class="mb-1 block text-sm font-medium text-gray-800">
+        <label for="auth-name" class="mb-1 block text-sm font-medium text-ink">
           Nom <span class="text-red-600">*</span>
         </label>
         <input
@@ -173,12 +175,12 @@ async function submit() {
           type="text"
           autocomplete="name"
           placeholder="Ex. Marie Dupont"
-          class="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-green-700 focus:outline-none"
+          class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none"
         />
       </div>
 
       <div>
-        <label for="auth-email" class="mb-1 block text-sm font-medium text-gray-800">
+        <label for="auth-email" class="mb-1 block text-sm font-medium text-ink">
           Adresse e-mail <span class="text-red-600">*</span>
         </label>
         <input
@@ -187,12 +189,12 @@ async function submit() {
           type="email"
           autocomplete="email"
           placeholder="prenom@example.ch"
-          class="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-green-700 focus:outline-none"
+          class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none"
         />
       </div>
 
       <div>
-        <label for="auth-password" class="mb-1 block text-sm font-medium text-gray-800">
+        <label for="auth-password" class="mb-1 block text-sm font-medium text-ink">
           Mot de passe <span class="text-red-600">*</span>
         </label>
         <input
@@ -201,46 +203,37 @@ async function submit() {
           type="password"
           :autocomplete="isRegister ? 'new-password' : 'current-password'"
           :placeholder="isRegister ? 'Au moins 8 caractères' : '••••••••'"
-          class="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-green-700 focus:outline-none"
+          class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none"
         />
-        <p v-if="isRegister" class="mt-1 text-xs text-gray-500">
+        <p v-if="isRegister" class="mt-1 text-xs text-ink-muted">
           Au moins 8 caractères.
         </p>
       </div>
 
-      <fieldset v-if="isRegister && !forcedRole" class="rounded border border-gray-200 p-3">
-        <legend class="px-1 text-sm font-medium text-gray-800">Je suis…</legend>
-        <div class="mt-1 flex flex-wrap gap-4 text-sm">
-          <label class="flex cursor-pointer items-center gap-2">
-            <input v-model="form.role" type="radio" value="CLIENT" />
-            <span>Client (je cherche des produits)</span>
-          </label>
-          <label class="flex cursor-pointer items-center gap-2">
-            <input v-model="form.role" type="radio" value="FARMER" />
-            <span>Producteur (je vends)</span>
-          </label>
-        </div>
-      </fieldset>
-
-      <p v-if="isRegister" class="text-xs text-gray-500">
-        Aucune adresse personnelle ni position GPS n'est demandée (confidentialité,
-        <code>C1-NF1</code>).
+      <p v-if="isRegister" class="rounded-lg bg-surface-muted p-3 text-xs text-ink-muted">
+        Le compte créé est un compte <strong>producteur</strong>. Aucune adresse personnelle ni
+        position GPS n'est demandée (confidentialité, <code>C1-NF1</code>).
       </p>
 
       <button
         type="submit"
         :disabled="pending"
-        class="w-full rounded bg-green-700 px-5 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-50"
+        class="w-full rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50"
       >
-        {{ pending ? "Veuillez patienter…" : isRegister ? "Créer mon compte" : "Se connecter" }}
+        {{ pending ? "Veuillez patienter…" : isRegister ? "Créer mon compte producteur" : "Se connecter" }}
       </button>
     </form>
 
+    <p class="mt-4 rounded-lg border border-honey-300 bg-honey-100 p-3 text-xs leading-relaxed text-brand-900">
+      Pas besoin de compte pour commander : composez votre panier sur la page d'une ferme, il est
+      rattaché à cet appareil.
+    </p>
+
     <!-- Comptes de démonstration : présents uniquement hors production. -->
-    <section v-if="demoAccounts.length > 0" class="mt-6 border-t border-dashed border-gray-300 pt-4">
+    <section v-if="demoAccounts.length > 0" class="mt-6 border-t border-dashed border-line pt-4">
       <button
         type="button"
-        class="flex w-full items-center justify-between text-left text-xs font-semibold uppercase tracking-wide text-gray-500 hover:text-gray-700"
+        class="flex w-full items-center justify-between text-left text-xs font-semibold uppercase tracking-wide text-ink-muted hover:text-ink"
         @click="demoOpen = !demoOpen"
       >
         <span>Comptes de démo (dev)</span>
@@ -251,21 +244,21 @@ async function submit() {
         <li v-for="account in demoAccounts" :key="account.email">
           <button
             type="button"
-            class="flex w-full flex-col rounded border border-gray-200 px-3 py-2 text-left text-sm hover:border-green-600 hover:bg-green-50 disabled:opacity-50"
+            class="flex w-full flex-col rounded-lg border border-line px-3 py-2 text-left text-sm transition hover:border-brand-500 hover:bg-brand-50 disabled:opacity-50"
             :disabled="pending"
             @click="loginAs(account)"
           >
-            <span class="font-semibold text-gray-900">
+            <span class="font-semibold text-ink">
               {{ roleLabels[account.role] }} — {{ account.name }}
               <span v-if="demoPendingEmail === account.email" class="text-xs font-normal">…</span>
             </span>
-            <span class="text-xs text-gray-500">{{ account.hint }}</span>
-            <span class="text-xs text-gray-400">{{ account.email }}</span>
+            <span class="text-xs text-ink-muted">{{ account.hint }}</span>
+            <span class="text-xs text-ink-muted/70">{{ account.email }}</span>
           </button>
         </li>
       </ul>
 
-      <p v-if="demoOpen" class="mt-2 text-xs text-gray-400">
+      <p v-if="demoOpen" class="mt-2 text-xs text-ink-muted">
         Bouton disponible seulement en développement : ces comptes n'existent pas en production.
       </p>
     </section>

@@ -116,9 +116,9 @@ async function handleDelete(productId: number) {
 </script>
 
 <template>
-  <section class="rounded-lg border border-gray-200 bg-white p-6 text-left shadow-sm">
-    <h2 class="mb-1 text-xl font-bold text-gray-900">Mon catalogue produits</h2>
-    <p class="mb-4 text-sm text-gray-500">
+  <section class="rounded-2xl border border-line bg-surface p-6 text-left shadow-sm">
+    <h2 class="mb-1 text-xl font-bold text-ink">Mon catalogue produits</h2>
+    <p class="mb-4 text-sm text-ink-muted">
       Aucun stock à gérer : tu pourras retirer un article manquant au moment de valider chaque panier.
     </p>
 
@@ -132,20 +132,20 @@ async function handleDelete(productId: number) {
 
     <!-- Formulaire d'ajout rapide -->
     <form
-      class="mb-6 grid gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3 sm:grid-cols-12"
+      class="mb-6 grid gap-2 rounded-lg border border-line bg-surface-muted p-3 sm:grid-cols-12"
       @submit.prevent="handleAdd"
     >
       <input
         v-model="newItem.name"
         type="text"
         placeholder="Nom (ex. Tomates cœur de bœuf)"
-        class="rounded border border-gray-300 bg-white px-3 py-1.5 text-sm sm:col-span-5"
+        class="rounded border border-line bg-surface px-3 py-1.5 text-sm sm:col-span-5"
       />
       <input
         v-model="newItem.unit"
         type="text"
         placeholder="Unité (kg, pot, pièce)"
-        class="rounded border border-gray-300 bg-white px-3 py-1.5 text-sm sm:col-span-3"
+        class="rounded border border-line bg-surface px-3 py-1.5 text-sm sm:col-span-3"
       />
       <input
         v-model="newItem.unitPrice"
@@ -153,25 +153,25 @@ async function handleDelete(productId: number) {
         step="0.05"
         min="0"
         placeholder="Prix CHF"
-        class="rounded border border-gray-300 bg-white px-3 py-1.5 text-sm sm:col-span-2"
+        class="rounded border border-line bg-surface px-3 py-1.5 text-sm sm:col-span-2"
       />
       <button
         type="submit"
         :disabled="busy"
-        class="rounded bg-green-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-50 sm:col-span-2"
+        class="rounded bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50 sm:col-span-2"
       >
         + Ajouter
       </button>
     </form>
 
     <!-- Liste des produits -->
-    <p v-if="products.length === 0" class="text-sm italic text-gray-500">
+    <p v-if="products.length === 0" class="text-sm italic text-ink-muted">
       Aucun produit dans ton catalogue pour le moment.
     </p>
 
     <table v-else class="w-full border-collapse text-sm">
       <thead>
-        <tr class="border-b border-gray-200 text-left text-gray-600">
+        <tr class="border-b border-line text-left text-ink-muted">
           <th class="py-2">Produit</th>
           <th class="py-2">Unité</th>
           <th class="py-2">Prix (CHF)</th>
@@ -182,21 +182,21 @@ async function handleDelete(productId: number) {
         <tr
           v-for="product in products"
           :key="product.id"
-          class="border-b border-gray-100"
+          class="border-b border-line"
         >
           <template v-if="editingId === product.id">
             <td class="py-2 pr-2">
               <input
                 v-model="editItem.name"
                 type="text"
-                class="w-full rounded border border-gray-300 px-2 py-1 text-sm"
+                class="w-full rounded border border-line px-2 py-1 text-sm"
               />
             </td>
             <td class="py-2 pr-2">
               <input
                 v-model="editItem.unit"
                 type="text"
-                class="w-24 rounded border border-gray-300 px-2 py-1 text-sm"
+                class="w-24 rounded border border-line px-2 py-1 text-sm"
               />
             </td>
             <td class="py-2 pr-2">
@@ -205,21 +205,21 @@ async function handleDelete(productId: number) {
                 type="number"
                 step="0.05"
                 min="0"
-                class="w-24 rounded border border-gray-300 px-2 py-1 text-sm"
+                class="w-24 rounded border border-line px-2 py-1 text-sm"
               />
             </td>
             <td class="py-2 text-right whitespace-nowrap">
               <button
                 type="button"
                 :disabled="busy"
-                class="mr-2 font-medium text-green-700 hover:underline"
+                class="mr-2 font-medium text-brand-700 hover:underline"
                 @click="handleSaveEdit(product.id)"
               >
                 Valider
               </button>
               <button
                 type="button"
-                class="text-gray-500 hover:underline"
+                class="text-ink-muted hover:underline"
                 @click="cancelEdit"
               >
                 Annuler
@@ -228,13 +228,13 @@ async function handleDelete(productId: number) {
           </template>
 
           <template v-else>
-            <td class="py-2.5 font-medium text-gray-900">{{ product.name }}</td>
-            <td class="py-2.5 text-gray-600">{{ product.unit }}</td>
+            <td class="py-2.5 font-medium text-ink">{{ product.name }}</td>
+            <td class="py-2.5 text-ink-muted">{{ product.unit }}</td>
             <td class="py-2.5">{{ product.unitPrice.toFixed(2) }} CHF</td>
             <td class="py-2.5 text-right whitespace-nowrap">
               <button
                 type="button"
-                class="mr-3 text-green-700 hover:underline"
+                class="mr-3 text-brand-700 hover:underline"
                 @click="startEdit(product)"
               >
                 Modifier

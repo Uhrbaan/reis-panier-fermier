@@ -157,11 +157,11 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <section class="rounded-lg border border-gray-200 bg-white p-6 text-left shadow-sm">
-    <h2 class="mb-1 text-xl font-bold text-gray-900">
+  <section class="rounded-2xl border border-line bg-surface p-6 text-left shadow-sm">
+    <h2 class="mb-1 text-xl font-bold text-ink">
       {{ isEditing ? "Ma vitrine" : "Créer ma vitrine" }}
     </h2>
-    <p class="mb-5 text-sm text-gray-500">
+    <p class="mb-5 text-sm text-ink-muted">
       Ces informations apparaîtront sur ta fiche publique une fois la ferme approuvée.
     </p>
 
@@ -176,19 +176,19 @@ async function handleSubmit() {
       <div
         v-if="successMsg"
         role="status"
-        class="rounded border border-green-200 bg-green-50 p-3 text-sm text-green-900"
+        class="rounded border border-brand-500 bg-brand-50 p-3 text-sm text-brand-800"
       >
         {{ successMsg }}
       </div>
 
       <!-- 1. Photo de bannière -->
       <div>
-        <label for="farm-banner" class="mb-1 block text-sm font-medium text-gray-800">
+        <label for="farm-banner" class="mb-1 block text-sm font-medium text-ink">
           Photo de bannière <span v-if="!isEditing" class="text-red-600">*</span>
         </label>
         <div
           v-if="bannerPreview"
-          class="mb-2 overflow-hidden rounded-lg border border-gray-200"
+          class="mb-2 overflow-hidden rounded-lg border border-line"
         >
           <img
             :src="bannerPreview"
@@ -198,7 +198,7 @@ async function handleSubmit() {
         </div>
         <div
           v-else
-          class="mb-2 flex h-32 w-full items-center justify-center rounded-lg border border-dashed border-gray-300 bg-green-50/50 text-sm text-gray-500"
+          class="mb-2 flex h-32 w-full items-center justify-center rounded-lg border border-dashed border-line bg-brand-50 text-sm text-ink-muted"
         >
           Aucune photo sélectionnée
         </div>
@@ -206,7 +206,7 @@ async function handleSubmit() {
           id="farm-banner"
           type="file"
           accept="image/*"
-          class="block w-full text-sm text-gray-700 file:mr-3 file:rounded file:border-0 file:bg-green-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-green-800 hover:file:bg-green-100"
+          class="block w-full text-sm text-ink file:mr-3 file:rounded file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-800 hover:file:bg-brand-100"
           @change="onFileChange"
         />
       </div>
@@ -214,7 +214,7 @@ async function handleSubmit() {
       <!-- 2. Nom & Adresse -->
       <div class="grid gap-4 sm:grid-cols-2">
         <div>
-          <label for="farm-name" class="mb-1 block text-sm font-medium text-gray-800">
+          <label for="farm-name" class="mb-1 block text-sm font-medium text-ink">
             Nom de la ferme <span class="text-red-600">*</span>
           </label>
           <input
@@ -222,12 +222,12 @@ async function handleSubmit() {
             v-model="form.name"
             type="text"
             placeholder="Ex. Ferme des Vergers"
-            class="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-green-700 focus:outline-none"
+            class="w-full rounded border border-line px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
           />
         </div>
 
         <div>
-          <label for="farm-address" class="mb-1 block text-sm font-medium text-gray-800">
+          <label for="farm-address" class="mb-1 block text-sm font-medium text-ink">
             Adresse physique <span class="text-red-600">*</span>
           </label>
           <input
@@ -235,9 +235,9 @@ async function handleSubmit() {
             v-model="form.address"
             type="text"
             placeholder="Ex. Route du Coteau 12, 1700 Fribourg"
-            class="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-green-700 focus:outline-none"
+            class="w-full rounded border border-line px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
           />
-          <p class="mt-1 text-xs text-gray-500">
+          <p class="mt-1 text-xs text-ink-muted">
             Placée automatiquement sur la carte sans partage GPS.
           </p>
         </div>
@@ -246,22 +246,22 @@ async function handleSubmit() {
       <!-- 3. Section de texte riche (Option 1 : barre d'outils + aperçu) -->
       <div>
         <div class="mb-1 flex items-center justify-between">
-          <label for="farm-desc" class="text-sm font-medium text-gray-800">
+          <label for="farm-desc" class="text-sm font-medium text-ink">
             Présentation de la ferme <span class="text-red-600">*</span>
           </label>
-          <div class="flex rounded border border-gray-300 text-xs">
+          <div class="flex rounded border border-line text-xs">
             <button
               type="button"
               class="px-2.5 py-1"
-              :class="descriptionTab === 'write' ? 'bg-gray-100 font-semibold' : 'text-gray-600'"
+              :class="descriptionTab === 'write' ? 'bg-surface-muted font-semibold' : 'text-ink-muted'"
               @click="descriptionTab = 'write'"
             >
               Écrire
             </button>
             <button
               type="button"
-              class="border-l border-gray-300 px-2.5 py-1"
-              :class="descriptionTab === 'preview' ? 'bg-gray-100 font-semibold' : 'text-gray-600'"
+              class="border-l border-line px-2.5 py-1"
+              :class="descriptionTab === 'preview' ? 'bg-surface-muted font-semibold' : 'text-ink-muted'"
               @click="descriptionTab = 'preview'"
             >
               Aperçu
@@ -272,11 +272,11 @@ async function handleSubmit() {
         <!-- Barre d'outils -->
         <div
           v-if="descriptionTab === 'write'"
-          class="flex flex-wrap gap-1 rounded-t border border-b-0 border-gray-300 bg-gray-50 px-2 py-1.5 text-xs"
+          class="flex flex-wrap gap-1 rounded-t border border-b-0 border-line bg-surface-muted px-2 py-1.5 text-xs"
         >
           <button
             type="button"
-            class="rounded border border-gray-300 bg-white px-2 py-0.5 font-bold hover:bg-gray-100"
+            class="rounded border border-line bg-surface px-2 py-0.5 font-bold hover:bg-surface-muted"
             title="Mettre en gras"
             @click="applyFormat('**', '**', 'mot en gras')"
           >
@@ -284,7 +284,7 @@ async function handleSubmit() {
           </button>
           <button
             type="button"
-            class="rounded border border-gray-300 bg-white px-2 py-0.5 italic hover:bg-gray-100"
+            class="rounded border border-line bg-surface px-2 py-0.5 italic hover:bg-surface-muted"
             title="Mettre en italique"
             @click="applyFormat('*', '*', 'mot en italique')"
           >
@@ -292,7 +292,7 @@ async function handleSubmit() {
           </button>
           <button
             type="button"
-            class="rounded border border-gray-300 bg-white px-2 py-0.5 hover:bg-gray-100"
+            class="rounded border border-line bg-surface px-2 py-0.5 hover:bg-surface-muted"
             title="Ajouter un sous-titre"
             @click="applyFormat('\n## ', '\n', 'Notre savoir-faire')"
           >
@@ -300,7 +300,7 @@ async function handleSubmit() {
           </button>
           <button
             type="button"
-            class="rounded border border-gray-300 bg-white px-2 py-0.5 hover:bg-gray-100"
+            class="rounded border border-line bg-surface px-2 py-0.5 hover:bg-surface-muted"
             title="Ajouter une liste à puces"
             @click="applyFormat('\n- ', '', 'Produit de saison')"
           >
@@ -315,21 +315,21 @@ async function handleSubmit() {
           v-model="form.description"
           rows="5"
           placeholder="Présentez votre exploitation, vos pratiques et vos spécialités..."
-          class="w-full rounded-b border border-gray-300 px-3 py-2 text-sm focus:border-green-700 focus:outline-none"
+          class="w-full rounded-b border border-line px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
         />
 
         <div
           v-else
-          class="min-h-[120px] rounded border border-gray-300 bg-gray-50/50 p-3 text-sm text-gray-800"
+          class="min-h-[120px] rounded border border-line bg-surface-muted p-3 text-sm text-ink"
         >
           <div v-if="previewHtml" v-html="previewHtml" />
-          <p v-else class="italic text-gray-400">Rien à prévisualiser pour l'instant.</p>
+          <p v-else class="italic text-ink-muted">Rien à prévisualiser pour l'instant.</p>
         </div>
       </div>
 
       <!-- 4. Horaires d'ouverture -->
       <div>
-        <label for="farm-hours" class="mb-1 block text-sm font-medium text-gray-800">
+        <label for="farm-hours" class="mb-1 block text-sm font-medium text-ink">
           Horaires d'ouverture <span class="text-red-600">*</span>
         </label>
         <textarea
@@ -337,16 +337,16 @@ async function handleSubmit() {
           v-model="form.openingHours"
           rows="3"
           placeholder="Mercredi : 14h00 – 18h00&#10;Samedi : 08h30 – 12h30"
-          class="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-green-700 focus:outline-none"
+          class="w-full rounded border border-line px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
         />
-        <p class="mt-1 text-xs text-gray-500">
+        <p class="mt-1 text-xs text-ink-muted">
           Une ligne par jour : les retours à la ligne sont conservés sur ta fiche publique.
         </p>
       </div>
 
       <!-- 5. Moyens de paiement sur place (C2-F2) -->
-      <fieldset class="rounded border border-gray-200 p-4">
-        <legend class="px-1 text-sm font-medium text-gray-800">
+      <fieldset class="rounded border border-line p-4">
+        <legend class="px-1 text-sm font-medium text-ink">
           Paiements acceptés à la ferme <span class="text-red-600">*</span>
         </legend>
         <div class="mt-1 flex flex-wrap gap-4">
@@ -363,7 +363,7 @@ async function handleSubmit() {
             <span>{{ paymentMethodLabel(method) }}</span>
           </label>
         </div>
-        <p class="mt-2 text-xs text-gray-500">
+        <p class="mt-2 text-xs text-ink-muted">
           Règlement direct lors du retrait, 0 % de commission.
         </p>
       </fieldset>
@@ -372,7 +372,7 @@ async function handleSubmit() {
         <button
           type="submit"
           :disabled="submitting"
-          class="rounded bg-green-700 px-5 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-50"
+          class="rounded bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
         >
           {{
             submitting

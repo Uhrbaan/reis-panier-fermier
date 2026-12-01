@@ -1,11 +1,10 @@
 <script setup lang="ts">
 // "Mes paniers" — the client side of the negotiation (`C1-F4`, `T3.3`).
 //
-// The client only ever sees their own baskets: the server scopes the query by
-// `client_id`, so this view never has to filter anything itself.
+// The visitor only ever sees their own baskets: the server scopes the query by
+// account or device session (ADR-10), so this view never filters anything itself.
 
 import { onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
 import {
   basketStatusLabel,
   fetchMyBaskets,
@@ -13,8 +12,7 @@ import {
   respondToBasket,
   type Basket,
 } from "../api";
-
-const router = useRouter();
+import { refreshBasketHint } from "../navigation";
 
 const baskets = ref<Basket[]>([]);
 const loading = ref(true);
@@ -64,42 +62,65 @@ function retainedTotal(basket: Basket): number {
     .reduce((sum, item) => sum + item.lineTotal, 0);
 }
 
+/**
+ * Status colours.
+ *
+ * `DELIVERED` is neutral rather than green: the order is over, it is history,
+ * not something that still needs attention like a `CONFIRMED` one.
+ */
 const statusClasses: Record<string, string> = {
-  PENDING_FARMER: "bg-amber-100 text-amber-900",
-  OFFER_PROPOSED: "bg-blue-100 text-blue-900",
-  CONFIRMED: "bg-green-100 text-green-900",
-  REJECTED: "bg-red-100 text-red-900",
+  PENDING_FARMER: "bg-honey-100 text-honey-500",
+  OFFER_PROPOSED: "bg-brand-100 text-brand-800",
+  CONFIRMED: "bg-brand-600 text-white",
+  DELIVERED: "bg-surface-muted text-ink-muted",
+  REJECTED: "bg-red-100 text-red-800",
 };
+
+function reload() {
+  void loadBaskets();
+  void refreshBasketHint();
+}
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl px-4 pb-12">
-    <nav class="py-3">
-      <button type="button" class="text-sm text-green-700 hover:underline" @click="router.push('/')">
-        ← Retour à la carte
-      </button>
+  <div class="mx-auto max-w-3xl px-4 pb-14 pt-6">
+    <nav class="pb-3">
+      <router-link to="/" class="text-sm text-brand-700 hover:underline">← Retour à la carte</router-link>
     </nav>
 
-    <h1 class="mb-1 text-2xl font-bold text-gray-900">Mes paniers</h1>
-    <p class="mb-6 text-sm text-gray-600">
+    <h1 class="text-2xl font-bold tracking-tight text-ink">Mes paniers</h1>
+    <p class="mb-6 mt-1 text-sm text-ink-muted">
       Le producteur retire les articles indisponibles et vous transmet une offre finale à accepter
       ou refuser.
     </p>
 
-    <div v-if="loading" class="p-8 text-center text-gray-600">Chargement…</div>
+    <div v-if="loading" class="p-8 text-center text-ink-muted">Chargement…</div>
 
-    <div v-else-if="loadError" class="rounded border border-red-300 bg-red-50 p-4 text-sm text-red-800">
+    <div
+      v-else-if="loadError"
+      class="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800"
+    >
       {{ loadError }}
     </div>
 
-    <div v-else-if="baskets.length === 0" class="rounded border border-gray-300 bg-gray-50 p-6 text-center text-gray-700">
-      <p class="font-semibold">Aucun panier sur cet appareil.</p>
-      <button type="button" class="mt-2 text-green-700 underline" @click="router.push('/')">
-        Explorer la carte pour composer un panier
-      </button>
+    <div
+      v-else-if="baskets.length === 0"
+      class="rounded-xl border border-dashed border-line bg-surface-muted p-8 text-center"
+    >
+      <p class="text-2xl" aria-hidden="true">🧺</p>
+      <p class="mt-2 font-semibold text-ink">Aucun panier sur cet appareil.</p>
+      <router-link
+        to="/"
+        class="mt-3 inline-block rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
+      >
+        Explorer la carte
+      </router-link>
     </div>
 
-    <p v-if="actionError" class="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+    <p
+      v-if="actionError"
+      class="mb-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800"
+    >
       {{ actionError }}
     </p>
 
@@ -107,35 +128,35 @@ const statusClasses: Record<string, string> = {
       <li
         v-for="basket in baskets"
         :key="basket.id"
-        class="rounded border border-gray-300 bg-white p-4 shadow-sm"
+        class="rounded-2xl border border-line bg-surface-raised p-5 shadow-sm"
       >
         <header class="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 class="font-semibold text-gray-900">{{ basket.farmName }}</h2>
-            <p class="text-xs text-gray-500">
-              Référence <strong class="font-mono">{{ basket.reference }}</strong> ·
+            <h2 class="font-semibold text-ink">{{ basket.farmName }}</h2>
+            <p class="text-xs text-ink-muted">
+              Référence <strong class="font-mono text-ink">{{ basket.reference }}</strong> ·
               {{ basket.createdAt }} ·
               {{ paymentMethodLabel(basket.paymentMethod) }}
             </p>
           </div>
           <span
             class="rounded-full px-3 py-1 text-xs font-semibold"
-            :class="statusClasses[basket.status] ?? 'bg-gray-100 text-gray-800'"
+            :class="statusClasses[basket.status] ?? 'bg-surface-muted text-ink-muted'"
           >
             {{ basketStatusLabel(basket.status) }}
           </span>
         </header>
 
-        <ul class="mt-3 divide-y divide-gray-100 text-sm">
+        <ul class="mt-3 divide-y divide-[color:var(--color-line)] text-sm">
           <li
             v-for="item in basket.items"
             :key="item.id"
-            class="flex items-center justify-between gap-3 py-1"
-            :class="item.removedByFarmer ? 'text-gray-400 line-through' : 'text-gray-800'"
+            class="flex items-center justify-between gap-3 py-1.5"
+            :class="item.removedByFarmer ? 'text-ink-muted line-through' : 'text-ink'"
           >
             <span>
               {{ item.name }}
-              <span class="text-xs text-gray-500">({{ item.unit }})</span>
+              <span class="text-xs text-ink-muted">({{ item.unit }})</span>
               <span
                 v-if="item.removedByFarmer"
                 class="ml-2 text-xs font-semibold text-red-700"
@@ -151,7 +172,7 @@ const statusClasses: Record<string, string> = {
           </li>
         </ul>
 
-        <p class="mt-3 border-t border-gray-200 pt-2 text-right font-semibold text-gray-900">
+        <p class="mt-3 border-t border-line pt-2 text-right font-semibold text-ink">
           Total : {{ retainedTotal(basket).toFixed(2) }} CHF
         </p>
 
@@ -159,7 +180,7 @@ const statusClasses: Record<string, string> = {
         <div v-if="basket.status === 'OFFER_PROPOSED'" class="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
-            class="rounded bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-40"
+            class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
             :disabled="busyId === basket.id"
             @click="respond(basket, true)"
           >
@@ -167,7 +188,7 @@ const statusClasses: Record<string, string> = {
           </button>
           <button
             type="button"
-            class="rounded border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+            class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
             :disabled="busyId === basket.id"
             @click="respond(basket, false)"
           >
@@ -175,14 +196,21 @@ const statusClasses: Record<string, string> = {
           </button>
         </div>
 
-        <p v-if="basket.status === 'CONFIRMED'" class="mt-3 text-sm text-green-800">
+        <p v-if="basket.status === 'CONFIRMED'" class="mt-3 rounded-lg bg-brand-50 p-3 text-sm text-brand-800">
           Panier confirmé : il vous attend à la ferme. Le règlement se fait sur place.
+          <span v-if="basket.contactEmail" class="mt-1 block text-xs">
+            Confirmation envoyée à {{ basket.contactEmail }}.
+          </span>
+        </p>
+        <p v-else-if="basket.status === 'DELIVERED'" class="mt-3 text-sm text-ink-muted">
+          Panier retiré à la ferme. Merci de votre visite !
         </p>
         <p v-else-if="basket.status === 'REJECTED'" class="mt-3 text-sm text-red-700">
           Cette demande n'a pas abouti.
         </p>
-        <p v-else-if="basket.status === 'PENDING_FARMER'" class="mt-3 text-sm text-gray-600">
+        <p v-else-if="basket.status === 'PENDING_FARMER'" class="mt-3 text-sm text-ink-muted">
           En attente de la vérification de disponibilité par le producteur.
+          <button type="button" class="ml-1 text-brand-700 underline" @click="reload">Rafraîchir</button>
         </p>
       </li>
     </ul>

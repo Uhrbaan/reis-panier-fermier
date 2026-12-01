@@ -263,6 +263,16 @@ export async function fetchPendingFarms(): Promise<Farm[]> {
   return data.farms;
 }
 
+/** Vitrines déjà publiées, en lecture seule, pour la vue d'ensemble admin. */
+export async function fetchApprovedFarmsForAdmin(): Promise<Farm[]> {
+  const response = await apiFetch(`/admin/farms/approved`, {
+    headers: { Accept: "application/json", ...authHeaders() },
+  });
+
+  const data = await handleResponse<{ farms: Farm[] }>(response);
+  return data.farms;
+}
+
 /** Approuve (`APPROVED`) ou rejette (`REJECTED`) une ferme (`C3-F1`). */
 export async function setFarmStatus(
   farmId: number,
@@ -289,6 +299,7 @@ export type BasketStatus =
   | "PENDING_FARMER"
   | "OFFER_PROPOSED"
   | "CONFIRMED"
+  | "DELIVERED"
   | "REJECTED";
 
 export interface BasketItem {
@@ -322,6 +333,8 @@ export interface Basket {
   totalAmount: number;
   /** Amount the client pays; equals `totalAmount` while the commission is 0. */
   clientTotal: number;
+  /** Optional address given for the single confirmation message (`C1-F3`). */
+  contactEmail: string | null;
   createdAt: string;
   items: BasketItem[];
 }
@@ -342,6 +355,7 @@ export const BASKET_STATUS_LABELS: Record<BasketStatus, string> = {
   PENDING_FARMER: "En attente du producteur",
   OFFER_PROPOSED: "Offre à valider",
   CONFIRMED: "Confirmée",
+  DELIVERED: "Retirée",
   REJECTED: "Refusée",
 };
 
@@ -358,13 +372,17 @@ export interface BasketLineInput {
  * Compose a basket request for one farm (`C1-F3`).
  *
  * Works signed in or not: without a token the server creates a guest basket and
- * returns the access token. `authHeaders()` simply yields nothing when there is
- * no session.
+ * identifies the device with a cookie. `authHeaders()` simply yields nothing
+ * when there is no session.
+ *
+ * `contactEmail` is optional: when given, it receives one confirmation message
+ * carrying the reference once the producer's offer is accepted.
  */
 export async function createBasket(
   farmId: number,
   paymentMethod: PaymentMethod,
-  lines: BasketLineInput[]
+  lines: BasketLineInput[],
+  contactEmail?: string | null
 ): Promise<BasketCreation> {
   const response = await apiFetch(`/client/baskets`, {
     method: "POST",
@@ -373,7 +391,7 @@ export async function createBasket(
       "Content-Type": "application/json",
       Accept: "application/json",
     },
-    body: JSON.stringify({ farmId, paymentMethod, lines }),
+    body: JSON.stringify({ farmId, paymentMethod, lines, contactEmail: contactEmail ?? null }),
   });
 
   return handleResponse<BasketCreation>(response);
@@ -428,6 +446,22 @@ export async function adjustBasket(
       Accept: "application/json",
     },
     body: JSON.stringify({ removedItemIds }),
+  });
+
+  const data = await handleResponse<{ basket: Basket }>(response);
+  return data.basket;
+}
+
+/**
+ * Mark a confirmed order as collected (`C2-F5`).
+ *
+ * Only allowed from `CONFIRMED`; the server answers `409` otherwise, so a
+ * double click cannot skip the negotiation or close a pending request.
+ */
+export async function deliverBasket(basketId: number): Promise<Basket> {
+  const response = await apiFetch(`/farmer/baskets/${basketId}/deliver`, {
+    method: "PATCH",
+    headers: { Accept: "application/json", ...authHeaders() },
   });
 
   const data = await handleResponse<{ basket: Basket }>(response);

@@ -6,13 +6,27 @@
 // visitor who placed a basket can also be told that the producer changed their
 // offer. Hiding the bell until sign-up would make the guest experience
 // second-class for no reason.
+//
+// A notification about a basket is actionable: clicking it opens the page where
+// the recipient can do something about it (the producer's orders, or the
+// client's baskets), and marks the notification read.
 
-import { onMounted, onUnmounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
+
 import {
   fetchNotifications,
   markNotificationRead,
   type Notification,
 } from "../api";
+import { isFarmer } from "../navigation";
+
+const emit = defineEmits<{
+  /** Emitted once a navigation was triggered, so the header can close menus. */
+  navigate: [];
+}>();
+
+const router = useRouter();
 
 const open = ref(false);
 const notifications = ref<Notification[]>([]);
@@ -43,16 +57,37 @@ async function toggle() {
   if (open.value) await refresh();
 }
 
-async function markRead(notification: Notification) {
-  if (notification.isRead) return;
+/**
+ * Where a notification leads.
+ *
+ * The API gives a `basketId` but not the role of the recipient; the navbar
+ * knows the current role, so a producer is sent to the orders they must act on
+ * and everyone else to their own baskets. Without a basket the notification is
+ * informational and stays put.
+ */
+function targetFor(notification: Notification): string | null {
+  if (notification.basketId === null) return null;
+  return isFarmer.value ? "/producteur/commandes" : "/mes-paniers";
+}
 
-  try {
-    unreadCount.value = await markNotificationRead(notification.id);
-    notifications.value = notifications.value.map((n) =>
-      n.id === notification.id ? { ...n, isRead: true } : n
-    );
-  } catch {
-    // Leave the badge as it is; the next refresh will reconcile it.
+async function openNotification(notification: Notification) {
+  const target = targetFor(notification);
+
+  if (!notification.isRead) {
+    try {
+      unreadCount.value = await markNotificationRead(notification.id);
+      notifications.value = notifications.value.map((n) =>
+        n.id === notification.id ? { ...n, isRead: true } : n
+      );
+    } catch {
+      // Leave the badge as it is; the next refresh will reconcile it.
+    }
+  }
+
+  if (target) {
+    open.value = false;
+    emit("navigate");
+    await router.push(target);
   }
 }
 
@@ -61,7 +96,7 @@ onMounted(() => {
   timer = window.setInterval(() => void refresh(), REFRESH_MS);
 });
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
   if (timer !== undefined) window.clearInterval(timer);
 });
 </script>
@@ -70,14 +105,25 @@ onUnmounted(() => {
   <div class="relative">
     <button
       type="button"
-      class="relative rounded px-2 py-1 text-sm hover:bg-gray-100"
+      class="relative rounded-lg border border-line px-2.5 py-2 text-sm transition hover:bg-surface-muted"
       :aria-label="`Notifications${unreadCount > 0 ? ` (${unreadCount} non lues)` : ''}`"
+      :aria-expanded="open"
       @click="toggle"
     >
-      Notifications
+      <svg
+        class="h-4 w-4"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+        <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+      </svg>
       <span
         v-if="unreadCount > 0"
-        class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold text-white"
+        class="absolute -right-1 -top-1 inline-flex min-w-4.5 items-center justify-center rounded-full bg-honey-400 px-1 text-[10px] font-bold text-brand-900"
       >
         {{ unreadCount > 9 ? "9+" : unreadCount }}
       </span>
@@ -85,28 +131,30 @@ onUnmounted(() => {
 
     <div
       v-if="open"
-      class="absolute right-0 z-20 mt-1 w-80 rounded border border-gray-300 bg-white p-2 text-sm shadow-lg"
+      class="absolute right-0 z-40 mt-2 w-80 overflow-hidden rounded-xl border border-line bg-surface-raised shadow-lg"
     >
-      <p class="px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
+      <p class="border-b border-line px-3 py-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
         Notifications
       </p>
 
-      <p v-if="loading" class="px-1 py-2 text-gray-500">Chargement…</p>
-      <p v-else-if="notifications.length === 0" class="px-1 py-2 text-gray-500">
+      <p v-if="loading" class="px-3 py-3 text-sm text-ink-muted">Chargement…</p>
+      <p v-else-if="notifications.length === 0" class="px-3 py-3 text-sm text-ink-muted">
         Aucune notification pour le moment.
       </p>
 
-      <ul v-else class="max-h-72 divide-y divide-gray-100 overflow-y-auto">
+      <ul v-else class="max-h-80 divide-y divide-[color:var(--color-line)] overflow-y-auto">
         <li v-for="notification in notifications" :key="notification.id">
           <button
             type="button"
-            class="flex w-full flex-col items-start gap-0.5 px-1 py-2 text-left hover:bg-gray-50"
-            @click="markRead(notification)"
+            class="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-sm transition hover:bg-surface-muted"
+            @click="openNotification(notification)"
           >
-            <span :class="notification.isRead ? 'text-gray-600' : 'font-semibold text-gray-900'">
+            <span
+              :class="notification.isRead ? 'text-ink-muted' : 'font-semibold text-ink'"
+            >
               {{ notification.message }}
             </span>
-            <span class="text-xs text-gray-400">{{ notification.createdAt }}</span>
+            <span class="text-xs text-ink-muted">{{ notification.createdAt }}</span>
           </button>
         </li>
       </ul>

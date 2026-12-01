@@ -20,7 +20,7 @@ const statusInfo = computed(() => {
     case "APPROVED":
       return {
         label: "Approuvée — visible sur la carte (modifications instantanées)",
-        classes: "border-green-300 bg-green-50 text-green-800",
+        classes: "border-brand-500 bg-brand-50 text-brand-800",
       };
     case "REJECTED":
       return {
@@ -30,7 +30,7 @@ const statusInfo = computed(() => {
     default:
       return {
         label: "En attente d'approbation — masquée du public",
-        classes: "border-amber-300 bg-amber-50 text-amber-800",
+        classes: "border-honey-300 bg-honey-100 text-honey-500",
       };
   }
 });
@@ -85,8 +85,8 @@ onMounted(() => {
   <div class="mx-auto max-w-3xl space-y-6 px-4 py-8 text-left">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-bold text-gray-900">Espace Producteur</h1>
-        <p class="text-sm text-gray-500">Gère ta vitrine et ton catalogue de produits.</p>
+        <h1 class="text-2xl font-bold text-ink">Espace Producteur</h1>
+        <p class="text-sm text-ink-muted">Gère ta vitrine et ton catalogue de produits.</p>
       </div>
 
       <div class="flex items-center gap-3">
@@ -100,7 +100,7 @@ onMounted(() => {
         <button
           v-if="isLoggedIn"
           type="button"
-          class="rounded border border-gray-300 px-3 py-1 text-xs text-gray-700 hover:bg-gray-50"
+          class="rounded border border-line px-3 py-1 text-xs text-ink hover:bg-surface-muted"
           @click="logout"
         >
           Se déconnecter
@@ -108,25 +108,26 @@ onMounted(() => {
       </div>
     </header>
 
-    <!-- 1. Pas de session : vrai écran de connexion/inscription (`T1.3`) -->
-    <AuthModal
-      v-if="!isLoggedIn"
-      initial-mode="login"
-      forced-role="FARMER"
-      @authenticated="loadFarm"
-    />
+    <!-- 1. Pas de session : écran de connexion producteur (`T1.3`) -->
+    <div v-if="!isLoggedIn" class="mx-auto max-w-md">
+      <AuthModal
+        initial-mode="login"
+        forced-role="FARMER"
+        @authenticated="loadFarm"
+      />
+    </div>
 
     <!-- 2. Connecté mais avec un autre rôle -->
     <div
       v-else-if="!isFarmer"
-      class="rounded border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+      class="rounded border border-honey-300 bg-honey-100 p-4 text-sm text-brand-900"
     >
       Ce compte n'a pas le rôle <strong>FARMER</strong>. Crée un compte producteur ou utilise
       un compte de démonstration depuis le panneau « Comptes de démo » du formulaire de connexion.
     </div>
 
     <template v-else>
-      <div v-if="loading" class="py-8 text-center text-sm text-gray-500">
+      <div v-if="loading" class="py-8 text-center text-sm text-ink-muted">
         Chargement de ta vitrine…
       </div>
 
@@ -149,7 +150,7 @@ onMounted(() => {
         />
         <p
           v-else
-          class="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500"
+          class="rounded-lg border border-dashed border-line p-4 text-center text-sm text-ink-muted"
         >
           Enregistre d'abord ta vitrine ci-dessus pour pouvoir ajouter tes produits au catalogue.
         </p>
