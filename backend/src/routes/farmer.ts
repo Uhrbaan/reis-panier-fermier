@@ -4,6 +4,7 @@ import { db } from '../db.js';
 import { asyncHandler, requireAuth, requireRole } from '../middleware/auth.js';
 import {
   adjustBasket,
+  deliverBasket,
   findBasketForFarmer,
   listBasketsByFarmer,
 } from '../repositories/baskets.js';
@@ -429,6 +430,58 @@ farmerRouter.patch('/baskets/:id/adjust', (req: Request, res: Response) => {
           outcome.status === 'OFFER_PROPOSED'
             ? `${basket.farmName} adjusted your basket ${reference}: ${outcome.totalAmount.toFixed(2)} CHF. Accept or refuse it.`
             : `${basket.farmName} could not fulfil basket ${reference}: no item was available.`,
+        basketId,
+      });
+    })();
+  }
+
+  res.json({ basket });
+});
+
+/**
+ * Close a confirmed order once the client has collected it (`C2-F5`).
+ *
+ * A confirmed basket used to stay confirmed forever, so the producer could
+ * never tell a collection still to prepare from one already handed over. The
+ * client is told as well, since "collected" is the end of the order they are
+ * tracking in "Mes paniers".
+ */
+farmerRouter.patch('/baskets/:id/deliver', (req: Request, res: Response) => {
+  const basketId = parseId(req.params.id);
+  if (basketId === undefined) {
+    badRequest(res, 'Invalid basket id.');
+    return;
+  }
+
+  const outcome = deliverBasket(db, req.user!.id, basketId);
+
+  if (!outcome.ok) {
+    if (outcome.reason === 'NOT_FOUND') {
+      notFound(res, 'Basket not found.');
+      return;
+    }
+
+    res.status(409).json({
+      error: 'INVALID_TRANSITION',
+      message: 'Only a confirmed basket can be marked as delivered.',
+    });
+    return;
+  }
+
+  const basket = findBasketForFarmer(db, req.user!.id, basketId);
+
+  if (basket) {
+    const recipient =
+      basket.clientId !== null
+        ? { userId: basket.clientId }
+        : basket.guestSessionId !== null
+          ? { guestSessionId: basket.guestSessionId }
+          : null;
+
+    if (recipient) db.transaction(() => {
+      notificationService.notify(db, {
+        ...recipient,
+        message: `Basket ${basket.reference} was marked as collected at ${basket.farmName}. Thank you!`,
         basketId,
       });
     })();

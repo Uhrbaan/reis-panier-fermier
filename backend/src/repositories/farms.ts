@@ -297,6 +297,26 @@ export function listPendingFarms(db: Database.Database): FarmDto[] {
   return rows.map((row) => toFarmDto(row, products.get(row.id) ?? []));
 }
 
+/**
+ * Storefronts already published, for the admin's overview (`C3-F1`).
+ *
+ * Read-only: the administrator verifies what is live, they do not edit it. The
+ * edit path stays with the producer (`C2-F4`), which is what keeps an already
+ * approved farm from needing a second validation.
+ */
+export function listApprovedFarmsForAdmin(db: Database.Database): FarmDto[] {
+  const rows = db
+    .prepare(`SELECT ${FARM_COLUMNS} FROM farms WHERE status = 'APPROVED' ORDER BY name`)
+    .all() as FarmRow[];
+
+  const products = productsByFarm(
+    db,
+    rows.map((row) => row.id),
+  );
+
+  return rows.map((row) => toFarmDto(row, products.get(row.id) ?? []));
+}
+
 /** Approve or reject a storefront (`C3-F1`). @returns `false` if the id is unknown. */
 export function setFarmStatus(
   db: Database.Database,

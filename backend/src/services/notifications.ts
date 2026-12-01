@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 
+import { buildNotificationChannels } from './emailChannel.js';
 import type { NotificationRow } from '../types/models.js';
 
 /**
@@ -28,7 +29,20 @@ export type PendingNotification = NotificationRecipient & {
   message: string;
   /** Basket the notification is about, when applicable. */
   basketId: number | null;
+  /**
+   * Optional richer payload used by channels that need more than one line of
+   * text (e.g. the confirmation e-mail). Extra fields are ignored by channels
+   * that only know about `message`, so adding one never touches the bell.
+   */
+  email?: EmailContent;
 };
+
+/** Structured content for the single confirmation message (`C1-F3`). */
+export interface EmailContent {
+  to: string;
+  subject: string;
+  text: string;
+}
 
 /**
  * Internal bell: persists the notification so the recipient can read it later.
@@ -65,15 +79,27 @@ export class NotificationService {
    *
    * The in-app channel is mandatory (it backs `GET /api/notifications`), so a
    * missing one is a programming error rather than a configuration choice.
+   *
+   * A failing external channel (mail server down, bad credentials) is logged
+   * and swallowed: the bell row has already been written inside the caller's
+   * transaction, and a basket must never fail to exist because an e-mail could
+   * not be sent.
    */
   notify(db: Database.Database, notification: PendingNotification): void {
     for (const channel of this.channels) {
-      channel.deliver(db, notification);
+      try {
+        channel.deliver(db, notification);
+      } catch (error) {
+        console.error(`[notifications] channel "${channel.name}" failed:`, error);
+      }
     }
   }
 }
 
-export const notificationService = new NotificationService();
+export const notificationService = new NotificationService([
+  new InAppChannel(),
+  ...buildNotificationChannels(),
+]);
 
 export interface NotificationDto {
   id: number;

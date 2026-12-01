@@ -32,3 +32,45 @@ export const JWT_SECRET = envSecret ?? DEV_JWT_SECRET;
 
 /** Token lifetime, e.g. `8h`. Must be a valid `jsonwebtoken` duration string. */
 export const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN ?? '8h';
+
+/**
+ * Outgoing mail (`C3-F2`, confirmation message option).
+ *
+ * The channel is entirely optional: without `SMTP_HOST`, `SMTP_USER` and
+ * `SMTP_PASSWORD` it is simply not registered, and the in-app bell keeps
+ * working. That is deliberate — a missing mail account must never stop a
+ * prototype from starting, and no credential belongs in the repository.
+ */
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  /** `true` for implicit TLS (port 465); `false` for STARTTLS (port 587). */
+  secure: boolean;
+  user: string;
+  password: string;
+  from: string;
+}
+
+function readSmtpConfig(): SmtpConfig | null {
+  const host = process.env.SMTP_HOST;
+  const user = process.env.SMTP_USER;
+  const password = process.env.SMTP_PASSWORD;
+
+  if (!host || !user || !password) {
+    return null;
+  }
+
+  return {
+    host,
+    port: Number(process.env.SMTP_PORT ?? 587),
+    secure: process.env.SMTP_SECURE === 'true',
+    user,
+    password,
+    from: process.env.MAIL_FROM ?? user,
+  };
+}
+
+export const SMTP_CONFIG = readSmtpConfig();
+
+/** True when the confirmation e-mail can actually be sent. */
+export const EMAIL_ENABLED = SMTP_CONFIG !== null;

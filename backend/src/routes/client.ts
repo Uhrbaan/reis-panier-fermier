@@ -10,6 +10,7 @@ import {
   listBasketsByGuestSession,
   respondToOffer,
   respondToOfferAsGuestSession,
+  type BasketDto,
 } from '../repositories/baskets.js';
 import { findApprovedFarmById, listApprovedFarms } from '../repositories/farms.js';
 import { findUserById } from '../repositories/users.js';
@@ -25,6 +26,7 @@ import {
   parseBoolean,
   parseId,
   parseIdLike,
+  parseOptionalEmail,
   parsePaymentMethod,
   routeParam,
 } from '../services/validation.js';
@@ -114,6 +116,12 @@ clientRouter.post(
       return;
     }
 
+    const contactEmail = parseOptionalEmail(body.contactEmail);
+    if (!contactEmail.ok) {
+      badRequest(res, contactEmail.message);
+      return;
+    }
+
     const userId = req.user?.id ?? null;
 
     // A signed-in user is identified by the JWT; anyone else gets (or already
@@ -121,7 +129,15 @@ clientRouter.post(
     // a signed-in visitor never carries a pointless second identity.
     const guestSessionId = userId === null ? attachGuestSession(db, req, res) : null;
 
-    const outcome = createBasket(db, userId, guestSessionId, farmId, paymentMethod.value, lines.value);
+    const outcome = createBasket(
+      db,
+      userId,
+      guestSessionId,
+      farmId,
+      paymentMethod.value,
+      lines.value,
+      contactEmail.value,
+    );
 
     if (!outcome.ok) {
       switch (outcome.reason) {
@@ -247,6 +263,69 @@ clientRouter.patch(
       })();
     }
 
+    // The single confirmation message (`C1-F3`, optional). The client asked for
+    // it with an address at order time; only an accepted offer is confirmed, so
+    // a refusal sends nothing. Delivery is fire-and-forget, see EmailChannel.
+    if (basket && basket.contactEmail && outcome.status === 'CONFIRMED') {
+      notificationService.notify(db, {
+        ...recipientOf(basket),
+        message: `Confirmation sent to ${basket.contactEmail}.`,
+        basketId,
+        email: {
+          to: basket.contactEmail,
+          subject: `PanierFermier — commande ${basket.reference} confirmée`,
+          text: confirmationText(basket),
+        },
+      });
+    }
+
     res.json({ basket });
   }),
 );
+
+/** The account or device session a basket belongs to. */
+function recipientOf(basket: BasketDto): { userId: number } | { guestSessionId: number } {
+  if (basket.clientId !== null) {
+    return { userId: basket.clientId };
+  }
+  if (basket.guestSessionId !== null) {
+    return { guestSessionId: basket.guestSessionId };
+  }
+  // Unreachable for a basket that exists (exactly one identity is always set),
+  // but the type needs a total function.
+  return { guestSessionId: -1 };
+}
+
+/**
+ * Plain-text body of the confirmation message.
+ *
+ * It repeats the reference, the farm and the retained lines so the message is
+ * self-sufficient: that is precisely what lets a visitor recover from a lost
+ * device cookie, which is the reason the option exists.
+ */
+function confirmationText(basket: BasketDto): string {
+  const lines = basket.items
+    .filter((item) => !item.removedByFarmer)
+    .map(
+      (item) =>
+        `  - ${item.quantity} x ${item.name} (${item.unit}) = ${item.lineTotal.toFixed(2)} CHF`,
+    )
+    .join('\n');
+
+  return [
+    `Votre commande ${basket.reference} est confirmée.`,
+    '',
+    `Ferme : ${basket.farmName}`,
+    `Paiement : ${basket.paymentMethod} (réglé sur place au retrait)`,
+    '',
+    'Articles retenus :',
+    lines || '  (aucun)',
+    '',
+    `Total : ${basket.totalAmount.toFixed(2)} CHF`,
+    '',
+    `Conservez cette référence (${basket.reference}) : c'est le numéro à indiquer`,
+    "à l'administrateur en cas de problème avec cette commande.",
+    '',
+    'Retrouvez votre panier à tout moment sur la page « Mes paniers ».',
+  ].join('\n');
+}

@@ -14,6 +14,7 @@ export const BASKET_STATUSES = [
   'PENDING_FARMER',
   'OFFER_PROPOSED',
   'CONFIRMED',
+  'DELIVERED',
   'REJECTED',
 ] as const;
 export type BasketStatus = (typeof BASKET_STATUSES)[number];

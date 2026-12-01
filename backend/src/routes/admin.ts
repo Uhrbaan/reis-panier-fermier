@@ -3,7 +3,7 @@ import { Router, type Request, type Response } from 'express';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { findBasketByReference } from '../repositories/baskets.js';
-import { listPendingFarms, setFarmStatus } from '../repositories/farms.js';
+import { listApprovedFarmsForAdmin, listPendingFarms, setFarmStatus } from '../repositories/farms.js';
 import { isBasketReference } from '../services/references.js';
 import { parseId, routeParam } from '../services/validation.js';
 import { FARM_STATUSES, type FarmStatus } from '../types/models.js';
@@ -23,6 +23,11 @@ adminRouter.use(requireAuth, requireRole('ADMIN'));
 /** Farms awaiting validation, oldest first. */
 adminRouter.get('/farms/pending', (_req: Request, res: Response) => {
   res.json({ farms: listPendingFarms(db) });
+});
+
+/** Storefronts already published, alphabetical (`C3-F1`, read-only overview). */
+adminRouter.get('/farms/approved', (_req: Request, res: Response) => {
+  res.json({ farms: listApprovedFarmsForAdmin(db) });
 });
 
 /**

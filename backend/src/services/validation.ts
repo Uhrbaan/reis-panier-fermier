@@ -240,8 +240,41 @@ export function parseBasketLines(raw: unknown): ValidationResult<BasketLinePaylo
   return ok(lines);
 }
 
-/** Parse a list of basket item ids to remove (`C2-F5`). */
-export function parseItemIds(raw: unknown): ValidationResult<number[]> {
+/**
+ * Optional contact e-mail attached to a basket (`C1-F3`).
+ *
+ * Absent, `null` and `""` all mean "no confirmation message wanted", so the
+ * form can post an untouched empty field. A present value is trimmed, lowercased
+ * and checked against a deliberately permissive pattern: the real proof that an
+ * address works is the delivery, not a regex, and rejecting a valid odd address
+ * would block an order for no reason.
+ */
+export function parseOptionalEmail(raw: unknown): ValidationResult<string | null> {
+  if (raw === undefined || raw === null) {
+    return ok(null);
+  }
+
+  if (typeof raw !== 'string') {
+    return fail('contactEmail must be a string.');
+  }
+
+  const trimmed = raw.trim();
+  if (trimmed === '') {
+    return ok(null);
+  }
+
+  if (trimmed.length > LIMITS.email) {
+    return fail(`contactEmail must be at most ${LIMITS.email} characters.`);
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+    return fail('contactEmail is not a valid e-mail address.');
+  }
+
+  return ok(trimmed.toLowerCase());
+}
+
+/** Parse a list of basket item ids to remove (`C2-F5`). */export function parseItemIds(raw: unknown): ValidationResult<number[]> {
   if (!Array.isArray(raw)) {
     return fail('removedItemIds must be an array of item ids.');
   }

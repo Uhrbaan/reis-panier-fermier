@@ -67,6 +67,11 @@ export interface BasketDto {
   totalAmount: number;
   /** Amount the client pays; equals the subtotal while `COMMISSION_RATE = 0`. */
   clientTotal: number;
+  /**
+   * Optional address the client gave for the single confirmation message
+   * (`C1-F3`). `null` when none was provided or when it was not required.
+   */
+  contactEmail: string | null;
   createdAt: string;
   items: BasketItemDto[];
 }
@@ -83,6 +88,7 @@ interface BasketRowJoined {
   payment_method: PaymentMethod;
   status: BasketStatus;
   total_amount: number;
+  contact_email: string | null;
   created_at: string;
 }
 
@@ -100,7 +106,7 @@ interface BasketItemRowJoined {
 const BASKET_SELECT = `
   SELECT b.id, b.reference, b.client_id, b.guest_session_id, u.name AS client_name, b.farm_id,
          f.name AS farm_name, f.owner_id AS farm_owner_id, b.payment_method,
-         b.status, b.total_amount, b.created_at
+         b.status, b.total_amount, b.contact_email, b.created_at
     FROM baskets b
     LEFT JOIN users u ON u.id = b.client_id
     JOIN farms f ON f.id = b.farm_id
@@ -190,6 +196,7 @@ function toBasketDtos(db: Database.Database, rows: BasketRowJoined[]): BasketDto
     status: row.status,
     totalAmount: row.total_amount,
     clientTotal: computeClientTotal(row.total_amount),
+    contactEmail: row.contact_email,
     createdAt: row.created_at,
     items: items.get(row.id) ?? [],
   }));
@@ -285,6 +292,7 @@ export function createBasket(
   farmId: number,
   paymentMethod: PaymentMethod,
   lines: BasketLineInput[],
+  contactEmail: string | null = null,
 ): CreateBasketOutcome {
   const farm = db
     .prepare('SELECT owner_id, payment_methods FROM farms WHERE id = ? AND status = ?')
@@ -342,10 +350,10 @@ export function createBasket(
   const run = db.transaction((): number => {
     const basket = db
       .prepare(
-        `INSERT INTO baskets (client_id, guest_session_id, farm_id, payment_method, status, total_amount, reference)
-         VALUES (?, ?, ?, ?, 'PENDING_FARMER', 0, ?)`,
+        `INSERT INTO baskets (client_id, guest_session_id, farm_id, payment_method, status, total_amount, reference, contact_email)
+         VALUES (?, ?, ?, ?, 'PENDING_FARMER', 0, ?, ?)`,
       )
-      .run(clientId, guestSessionId, farmId, paymentMethod, reference);
+      .run(clientId, guestSessionId, farmId, paymentMethod, reference, contactEmail);
 
     const basketId = Number(basket.lastInsertRowid);
 
@@ -447,9 +455,7 @@ export function adjustBasket(
 export type RespondOutcome =
   | { ok: true; status: BasketStatus }
   | { ok: false; reason: 'NOT_FOUND' }
-  | { ok: false; reason: 'INVALID_TRANSITION' };
-
-/**
+  | { ok: false; reason: 'INVALID_TRANSITION' };/**
  * Accept or refuse the producer's offer (`C1-F4`).
  *
  * Only an `OFFER_PROPOSED` basket can be answered: accepting a still
@@ -478,6 +484,54 @@ export function respondToOffer(
   db.prepare('UPDATE baskets SET status = ? WHERE id = ?').run(status, basketId);
 
   return { ok: true, status };
+}
+
+export type DeliverOutcome =
+  | { ok: true; status: BasketStatus }
+  | { ok: false; reason: 'NOT_FOUND' }
+  | { ok: false; reason: 'INVALID_TRANSITION' };
+
+/**
+ * Close a confirmed order once the client has collected it (`C2-F5`).
+ *
+ * Without this a confirmed basket stays confirmed forever and the producer's
+ * list never empties, so there was no way to tell "to prepare" from "done".
+ * Only a `CONFIRMED` basket can be delivered: marking a pending request as
+ * delivered would skip the negotiation and silently accept a price nobody
+ * agreed to.
+ */
+export function deliverBasket(
+  db: Database.Database,
+  ownerId: number,
+  basketId: number,
+): DeliverOutcome {
+  const owned = db
+    .prepare(
+      `SELECT b.id, b.status
+         FROM baskets b
+         JOIN farms f ON f.id = b.farm_id
+        WHERE b.id = ? AND f.owner_id = ?`,
+    )
+    .get(basketId, ownerId) as { id: number; status: BasketStatus } | undefined;
+
+  if (!owned) {
+    return { ok: false, reason: 'NOT_FOUND' };
+  }
+
+  if (owned.status !== 'CONFIRMED') {
+    return { ok: false, reason: 'INVALID_TRANSITION' };
+  }
+
+  // Guarded in the WHERE clause too, so two concurrent calls cannot both win.
+  const result = db
+    .prepare("UPDATE baskets SET status = 'DELIVERED' WHERE id = ? AND status = 'CONFIRMED'")
+    .run(basketId);
+
+  if (result.changes === 0) {
+    return { ok: false, reason: 'INVALID_TRANSITION' };
+  }
+
+  return { ok: true, status: 'DELIVERED' };
 }
 
 // ---------------------------------------------------------------------------

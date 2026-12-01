@@ -75,11 +75,15 @@ CREATE TABLE IF NOT EXISTS baskets (
   guest_session_id INTEGER REFERENCES guest_sessions(id),
   farm_id INTEGER NOT NULL REFERENCES farms(id),
   payment_method TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'PENDING_FARMER' CHECK(status IN ('PENDING_FARMER', 'OFFER_PROPOSED', 'CONFIRMED', 'REJECTED')),
+  status TEXT NOT NULL DEFAULT 'PENDING_FARMER' CHECK(status IN ('PENDING_FARMER', 'OFFER_PROPOSED', 'CONFIRMED', 'DELIVERED', 'REJECTED')),
   total_amount REAL NOT NULL DEFAULT 0,
   -- Short human reference quoted when contacting support about a dispute
   -- (C3-F5). Public by design: it identifies a basket but grants nothing.
   reference TEXT,
+  -- Optional e-mail used only to send one confirmation message for this basket
+  -- (C1-F3). It is attached to the basket, never to the account, so a visitor
+  -- without an account can still be reached if the device cookie is lost.
+  contact_email TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -227,12 +231,20 @@ function rebuildTable(
 }
 
 /**
- * Move baskets from the link-based guest model to the cookie-based one (ADR-10).
+ * Bring the `baskets` table up to date, whatever version created it.
  *
- * Two changes at once, because both need the same rebuild: `guest_session_id`
- * replaces `access_token`, and `client_id` must stay nullable. The access
- * tokens are dropped deliberately: the guest link was removed in favour of the
- * device cookie, so the values have no reader left.
+ * Three separate concerns share the same rebuild because SQLite cannot alter a
+ * constraint or drop a column in place:
+ *
+ * 1. `guest_session_id` replaces `access_token`, and `client_id` must be
+ *    nullable (ADR-10). The access tokens are dropped deliberately: the guest
+ *    link was removed in favour of the device cookie, so no reader is left.
+ * 2. `DELIVERED` joins the status enum, so a producer can close a collected
+ *    order instead of leaving it confirmed forever (C2-F5).
+ * 3. `contact_email` is added for the optional confirmation message (C1-F3).
+ *
+ * The guard only rebuilds when something is actually missing, so the migration
+ * runs at most once per database and is idempotent across boots.
  */
 function migrateBasketsForGuestSessions(connection: Database.Database): void {
   const columns = connection.prepare('PRAGMA table_info(baskets)').all() as Array<
@@ -242,10 +254,32 @@ function migrateBasketsForGuestSessions(connection: Database.Database): void {
   const clientId = columns.find((column) => column.name === 'client_id');
   const hasGuestSession = columns.some((column) => column.name === 'guest_session_id');
   const hasAccessToken = columns.some((column) => column.name === 'access_token');
+  const hasContactEmail = columns.some((column) => column.name === 'contact_email');
 
-  if (clientId && clientId.notnull === 0 && hasGuestSession && !hasAccessToken) {
+  // Does the CHECK constraint already accept DELIVERED? Read it from the DDL
+  // rather than guessing from the columns: a database created one version ago
+  // has the right columns but still the four-state enum.
+  const ddl = connection
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'baskets'")
+    .get() as { sql: string } | undefined;
+  const acceptsDelivered = ddl?.sql.includes("'DELIVERED'") ?? false;
+
+  const upToDate =
+    clientId !== undefined &&
+    clientId.notnull === 0 &&
+    hasGuestSession &&
+    !hasAccessToken &&
+    hasContactEmail &&
+    acceptsDelivered;
+
+  if (upToDate) {
     return;
   }
+
+  // `contact_email` may not exist yet: read the old rows with a NULL for it
+  // instead of referencing a column that is not there.
+  const contactEmailSource = hasContactEmail ? 'contact_email' : 'NULL AS contact_email';
+  const guestSessionSource = hasGuestSession ? 'guest_session_id' : 'NULL AS guest_session_id';
 
   rebuildTable(connection, [
     `CREATE TABLE baskets_new (
@@ -254,13 +288,14 @@ function migrateBasketsForGuestSessions(connection: Database.Database): void {
        guest_session_id INTEGER REFERENCES guest_sessions(id),
        farm_id INTEGER NOT NULL REFERENCES farms(id),
        payment_method TEXT NOT NULL,
-       status TEXT NOT NULL DEFAULT 'PENDING_FARMER' CHECK(status IN ('PENDING_FARMER', 'OFFER_PROPOSED', 'CONFIRMED', 'REJECTED')),
+       status TEXT NOT NULL DEFAULT 'PENDING_FARMER' CHECK(status IN ('PENDING_FARMER', 'OFFER_PROPOSED', 'CONFIRMED', 'DELIVERED', 'REJECTED')),
        total_amount REAL NOT NULL DEFAULT 0,
        reference TEXT,
+       contact_email TEXT,
        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
      );`,
-    `INSERT INTO baskets_new (id, client_id, farm_id, payment_method, status, total_amount, reference, created_at)
-       SELECT id, client_id, farm_id, payment_method, status, total_amount, reference, created_at FROM baskets;`,
+    `INSERT INTO baskets_new (id, client_id, guest_session_id, farm_id, payment_method, status, total_amount, reference, contact_email, created_at)
+       SELECT id, client_id, ${guestSessionSource}, farm_id, payment_method, status, total_amount, reference, ${contactEmailSource}, created_at FROM baskets;`,
     'DROP TABLE baskets;',
     'ALTER TABLE baskets_new RENAME TO baskets;',
     'CREATE INDEX IF NOT EXISTS idx_baskets_client_id ON baskets(client_id);',
