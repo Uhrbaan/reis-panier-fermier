@@ -26,7 +26,7 @@
   * Covered transitions (`C3-F2`): basket created → producer; offer adjusted or fully refused → client; client decision → producer.
   * **The bell works for anonymous visitors too** (`ADR-10`): the recipient is the account or the device session, so a guest is told when the producer changes their offer.
   * `NotificationBell.vue` is visible to every visitor and polls `GET /api/notifications` every 30 s.
-* [ ] **T1.5 (Dev B):** Develop the Client interface. — **Done**
+* [X] **T1.5 (Dev A):** Develop the Client interface. — **Done (1 Dec 2026)**
   * `AppShell.vue` owns `AppHeader.vue` and `AppFooter.vue` around a single `<router-view>`, so navigation and footer are defined once instead of being repeated per view (`T1.5` was blocked on this).
   * `Navigation.ts` decides what is visible: *Carte* and the bell for everyone, *Mon espace* / *Commandes* for producers, *Administration* for admins, *Mes paniers* for a buyer or a device holding a basket (the guest path of `ADR-10`), *Connexion* or an avatar menu otherwise.
   * `LoginView.vue` (`/connexion`) states that the page is for producers and administrators, since ordering needs no account.
@@ -80,7 +80,7 @@
 * [X] **T3.4 (Dev B):** Develop the "Received Orders" view on the Producer side, allowing an unavailable item to be removed and the offer to be validated. — **Done**
   * `ReceivedOrdersView.vue` (`/producteur/commandes`): per-line checkboxes, **live** recalculated total mirroring the server arithmetic, explicit warning when every line is ticked ("the request will be refused"), and a button that renames itself to "Refuser la demande" in that case.
   * The list is split into *À traiter* (pending requests and proposed offers), *À préparer* (confirmed) and *Historique* (delivered or refused), so the producer can tell work still to do from work already done.
-* [X] **T3.5 (Dev B):** Close a collected order (`DELIVERED`) and offer an optional confirmation message (`C1-F3`, `C2-F5`). — **Done**
+* [X] **T3.5 (Dev A):** Close a collected order (`DELIVERED`) and offer an optional confirmation message (`C1-F3`, `C2-F5`). — **Done (1 Dec 2026)**
   * `PATCH /api/farmer/baskets/:id/deliver`: the only transition out of `CONFIRMED`, refused (`409`) on a second delivery or on a basket that was never confirmed.
   * `baskets.contact_email` + `EmailChannel` (`ADR-11`): one message at acceptance, carrying the reference, the farm and the retained lines. Fire-and-forget, disabled when SMTP is not configured, never able to fail a basket.
   * `FarmView.vue`: basket per farm with *Ajouter au panier*, a local draft in `localStorage`, an optional e-mail field and a recap.
@@ -91,7 +91,7 @@
 * [ ] **T4.3 (Dev A & B):** Configure `.github/workflows/ci.yml` to automatically run the tests and the PlantUML generation on every push.
 * [ ] **T4.4 (Dev A & B):** Finalise `specs/traceability.md`, `README.md` (including the AI usage declaration) and the PDF presentation (10–15 min).
 
-## Status notes as of 25 November 2026 (after the cookie-identity revision)
+## Status notes as of 1 December 2026 (after the delivery, e-mail and layout work)
 
 **Design revision — anonymous visitors get a real identity (`ADR-10`).**
 
