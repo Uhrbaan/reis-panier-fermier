@@ -95,18 +95,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <figure class="overflow-hidden rounded border border-gray-200 bg-white">
-    <div v-if="failed" class="flex h-52 items-center justify-center p-4 text-center text-sm text-gray-500">
+  <figure class="overflow-hidden rounded-xl border border-line bg-surface">
+    <div v-if="failed" class="flex h-52 items-center justify-center p-4 text-center text-sm text-ink-muted">
       Aperçu cartographique indisponible.
       <br />
       Vérifie les coordonnées manuellement : {{ latitude.toFixed(4) }}, {{ longitude.toFixed(4) }}
     </div>
     <div v-else ref="container" class="h-52 w-full">
-      <div v-if="!ready" class="flex h-full items-center justify-center text-sm text-gray-500">
+      <div v-if="!ready" class="flex h-full items-center justify-center text-sm text-ink-muted">
         Chargement de la carte…
       </div>
     </div>
-    <figcaption class="border-t border-gray-100 bg-gray-50 px-3 py-1.5 text-xs text-gray-600">
+    <figcaption class="border-t border-line bg-surface-muted px-3 py-1.5 text-xs text-ink-muted">
       Position géocodée depuis l'adresse — vérifie qu'elle tombe bien sur une exploitation.
     </figcaption>
   </figure>

@@ -103,6 +103,16 @@ onMounted(async () => {
     loading.value = false;
   }
 
+  // Frame every farm instead of a hard-coded centre: a farm added far away is
+  // then visible without the visitor having to hunt for it.
+  if (farms.value.length > 0) {
+    const bounds = new maplibregl.LngLatBounds();
+    for (const farm of farms.value) {
+      bounds.extend([farm.longitude, farm.latitude]);
+    }
+    map.fitBounds(bounds, { padding: 80, maxZoom: 13, duration: 0 });
+  }
+
   farms.value.forEach((farm) => {
     const marker = document.createElement("div");
     marker.className =
@@ -124,16 +134,28 @@ onUnmounted(() => map?.remove());
 </script>
 
 <template>
-  <div class="flex h-[calc(100vh-45px)] flex-col">
-    <header class="flex items-baseline justify-between border-b border-gray-200 px-4 py-2">
-      <h1 class="text-lg font-bold">PanierFermier</h1>
-      <p class="text-xs text-gray-500">
+  <!-- The map is a large block, not the whole viewport: the page keeps a normal
+       scroll, which is what makes the footer reachable and the layout coherent
+       with the other pages. -->
+  <div class="mx-auto max-w-7xl px-4 py-6">
+    <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-ink">Fermes autour de vous</h1>
+        <p class="text-sm text-ink-muted">
+          Explorez librement, sans position GPS. Cliquez un marqueur pour ouvrir une ferme.
+        </p>
+      </div>
+      <p class="text-xs text-ink-muted">
         <span v-if="loading">Chargement des fermes…</span>
         <span v-else-if="error" class="text-red-600">{{ error }}</span>
         <span v-else>{{ farms.length }} ferme(s) approuvée(s)</span>
       </p>
-    </header>
-    <div ref="mapContainer" class="w-full flex-1"></div>
+    </div>
+
+    <div
+      ref="mapContainer"
+      class="h-[clamp(420px,62vh,720px)] w-full overflow-hidden rounded-2xl border border-line shadow-sm"
+    ></div>
   </div>
 </template>
 
@@ -142,6 +164,6 @@ onUnmounted(() => map?.remove());
 .maplibregl-popup-content {
   padding: 0 !important;
   overflow: hidden;
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
 }
 </style>
