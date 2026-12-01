@@ -8,10 +8,9 @@ import {
   setFarmStatus,
   type Farm,
 } from "../api";
-import { authState, clearSession, currentRole } from "../auth";
+import { authState, currentRole } from "../auth";
 import AuthModal from "../components/AuthModal.vue";
 import FarmLocationMap from "../components/FarmLocationMap.vue";
-import { refreshBasketHint } from "../navigation";
 
 /**
  * Administrator area (`C3-F1`).
@@ -90,22 +89,11 @@ async function decide(farm: Farm, status: "APPROVED" | "REJECTED") {
         : `« ${farm.name} » a été rejetée. Le producteur peut corriger et resoumettre.`;
     focusedId.value = null;
     await load();
-    void refreshBasketHint();
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : "Action impossible.";
   } finally {
     busyId.value = null;
   }
-}
-
-function logout() {
-  clearSession();
-  farms.value = [];
-  approved.value = [];
-  focusedId.value = null;
-  notice.value = null;
-  errorMsg.value = null;
-  void refreshBasketHint();
 }
 
 /** Reload as soon as an admin session is opened in the modal. */
@@ -123,14 +111,6 @@ onMounted(load);
         <h1 class="text-2xl font-bold tracking-tight text-ink">Administration</h1>
         <p class="text-sm text-ink-muted">Validez les vitrines avant leur publication.</p>
       </div>
-      <button
-        v-if="isLoggedIn"
-        type="button"
-        class="rounded-lg border border-line px-3 py-1.5 text-sm text-ink transition hover:bg-surface-muted"
-        @click="logout"
-      >
-        Se déconnecter
-      </button>
     </header>
 
     <!-- 1. Pas de session -->

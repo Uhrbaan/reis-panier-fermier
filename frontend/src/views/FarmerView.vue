@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { fetchMyFarm, type Farm, type Product } from "../api";
-import { authState, clearSession, currentRole } from "../auth";
+import { authState, currentRole } from "../auth";
 import AuthModal from "../components/AuthModal.vue";
 import FarmEditor from "../components/FarmEditor.vue";
 import ProductManager from "../components/ProductManager.vue";
@@ -51,12 +51,6 @@ async function loadFarm() {
 
 
 
-function logout() {
-  clearSession();
-  farm.value = null;
-  loadError.value = null;
-}
-
 function onFarmSaved(saved: Farm) {
   farm.value = { ...saved, products: saved.products ?? farm.value?.products ?? [] };
 }
@@ -97,14 +91,6 @@ onMounted(() => {
         >
           {{ statusInfo.label }}
         </span>
-        <button
-          v-if="isLoggedIn"
-          type="button"
-          class="rounded border border-line px-3 py-1 text-xs text-ink hover:bg-surface-muted"
-          @click="logout"
-        >
-          Se déconnecter
-        </button>
       </div>
     </header>
 

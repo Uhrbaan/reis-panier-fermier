@@ -5,7 +5,7 @@ import { isAuthenticated } from "../auth";
 
 <template>
   <footer class="mt-auto border-t border-line bg-surface-muted">
-    <div class="mx-auto grid max-w-6xl gap-8 px-6 py-10 text-sm sm:grid-cols-2 lg:grid-cols-4">
+    <div class="mx-auto grid max-w-6xl gap-6 px-6 py-7 text-sm sm:grid-cols-2 lg:grid-cols-4">
       <!-- Brand and promise -->
       <div>
         <p class="flex items-center gap-2 text-base font-bold text-ink">
@@ -17,7 +17,7 @@ import { isAuthenticated } from "../auth";
           </span>
           Panier<span class="text-brand-600">Fermier</span>
         </p>
-        <p class="mt-2 leading-relaxed text-ink-muted">
+        <p class="mt-1.5 leading-relaxed text-ink-muted">
           Les paniers des fermes autour de chez vous, réservés en ligne et retirés sur place.
         </p>
       </div>
@@ -58,7 +58,7 @@ import { isAuthenticated } from "../auth";
 
     <div class="border-t border-line">
       <div
-        class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-6 py-4 text-xs text-ink-muted"
+        class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-6 py-3 text-xs text-ink-muted"
       >
         <p>
           Projet universitaire — Requirements Engineering for Information Systems, Université de
