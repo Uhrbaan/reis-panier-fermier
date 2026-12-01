@@ -14,12 +14,12 @@
 
 ## C1-F3 - Basket composition and payment
 * **ID:** `C1-F3`
-* **A2 status:** Included (restricted to on-site payment)
-* **Description:** An authenticated client composes a basket from the products of a farm and selects one of the on-site payment methods enabled by that producer (Card, TWINT, Cash).
-* **Inputs:** `farmId`, list of items `{ productId, quantity }`, `paymentMethod`.
-* **Preconditions:** Client authenticated; farm with `APPROVED` status; at least 1 item in the basket.
-* **Rules:** All items must belong to the same farm; the payment method must be one of those enabled by the producer; initial status `PENDING_FARMER`; notification sent to the producer (`C3-F2`).
-* **Acceptance criteria:** A valid basket is persisted in the database and triggers a notification for the producer; an empty basket or one with an unauthorised payment method is rejected (HTTP 400).
+* **A2 status:** Included (restricted to on-site payment; ordering without an account, optional confirmation e-mail)
+* **Description:** A visitor — signed in or not — composes a basket from the products of one farm and selects one of the on-site payment methods enabled by that producer (Card, TWINT, Cash).
+* **Inputs:** `farmId`, list of items `{ productId, quantity }`, `paymentMethod`, optional `contactEmail`.
+* **Preconditions:** Farm with `APPROVED` status; at least 1 item in the basket. No account is required (`ADR-10`).
+* **Rules:** All items must belong to the same farm; the payment method must be one of those enabled by the producer; initial status `PENDING_FARMER`; notification sent to the producer (`C3-F2`). When a `contactEmail` is given (`ADR-11`), exactly one confirmation message is sent if the offer is accepted, and nothing is sent if it is refused.
+* **Acceptance criteria:** A valid basket is persisted in the database and triggers a notification for the producer; an empty basket, one with an unauthorised payment method or a malformed contact address is rejected (HTTP 400). An accepted basket with a contact address produces a message containing its reference.
 
 ## C1-F4 - Offer acceptance or refusal
 * **ID:** `C1-F4`

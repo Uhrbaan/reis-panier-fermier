@@ -10,7 +10,7 @@ Development strictly follows **Specification-Driven Development (SDD)**. Before 
 * `specs/requirements/fr-admin.md` — Admin, notifications, and pricing requirements (`C3-F1` to `C3-F3`).
 * `specs/requirements/nfr.md` — Measurable non-functional requirements (`C1-NF1`, `C2-NF1`, `C2-NF2`, `C3-NF1`).
 * `specs/design.md` — Database schema, REST API contract, ADRs, and architecture.
-* `specs/task-planning.md` & `specs/traceability.md` — Roadmap, implementation status, and deviations.
+* `specs/planning.md` & `specs/traceability.md` — Roadmap, implementation status, and deviations.
 
 ## 2. Repository Structure & Tech Stack
 * **Language:** TypeScript exclusively across frontend, backend, and tests.
@@ -34,10 +34,10 @@ Development strictly follows **Specification-Driven Development (SDD)**. Before 
 * **Approval Workflow (`C2-F1`, `C2-F4`, `C3-F1`):** Newly created farms start with `status = 'PENDING_APPROVAL'` and are hidden from `/api/client/farms`. Once `APPROVED` by an admin, subsequent edits by the producer (`PUT /api/farmer/farm` or product CRUD) take effect immediately without resetting approval status.
 * **Server-Side Geocoding:** When creating or updating a farm's address, geocode it on the backend using the free Swiss federal API (`https://api3.geo.admin.ch/rest/services/api/SearchServer?type=locations&searchText=...`) with fallback to OpenStreetMap Nominatim.
 * **Local Image Uploads:** Store uploaded farm banners on disk in `backend/uploads/` via `multer` and serve them statically at `/uploads/<filename>`. Store only the relative URL in SQLite.
-* **Extensible Notifications (`C3-F2`):** Persist notifications in SQLite via `NotificationService` using an extensible channel interface (`NotificationChannel`) so e-mail delivery can be plugged in later without changing route controllers.
+* **Extensible Notifications (`C3-F2`):** Persist notifications in SQLite via `NotificationService` using an extensible channel interface (`NotificationChannel`). An `EmailChannel` (`nodemailer`, SMTP) is registered only when the `SMTP_*` variables are set; a channel failure is logged and must never fail the request that triggered it.
 
 ## 4. Coding Conventions & SDD Synchronization
-1. **Contract-First:** Match the exact table names, column names, status enums (`PENDING_APPROVAL`, `APPROVED`, `REJECTED` for farms; `PENDING_FARMER`, `OFFER_PROPOSED`, `CONFIRMED`, `REJECTED` for baskets), and REST endpoints defined in `specs/design.md`.
-2. **Keep Specs Aligned:** Whenever an implementation detail deviates from `specs/design.md` or a task/requirement is completed, update `specs/design.md`, `specs/task-planning.md`, and `specs/traceability.md` in the same commit or PR.
+1. **Contract-First:** Match the exact table names, column names, status enums (`PENDING_APPROVAL`, `APPROVED`, `REJECTED` for farms; `PENDING_FARMER`, `OFFER_PROPOSED`, `CONFIRMED`, `DELIVERED`, `REJECTED` for baskets), and REST endpoints defined in `specs/design.md`.
+2. **Keep Specs Aligned:** Whenever an implementation detail deviates from `specs/design.md` or a task/requirement is completed, update `specs/design.md`, `specs/planning.md`, and `specs/traceability.md` in the same commit or PR.
 3. **Test Coverage:** For every new endpoint or user flow, add or update corresponding tests in `tests/` referencing the requirement ID (e.g., `describe('C2-F5: Basket adjustment', ...)`).
 4. **Simplicity:** Avoid unnecessary abstractions, external cloud services, or additional databases. Keep the prototype lightweight and easy to run locally (`npm install` + `npm run dev`).

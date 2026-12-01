@@ -26,7 +26,11 @@
   * Covered transitions (`C3-F2`): basket created → producer; offer adjusted or fully refused → client; client decision → producer.
   * **The bell works for anonymous visitors too** (`ADR-10`): the recipient is the account or the device session, so a guest is told when the producer changes their offer.
   * `NotificationBell.vue` is visible to every visitor and polls `GET /api/notifications` every 30 s.
-* [ ] **T1.5 (Dev B):** Develop the Client interface.
+* [ ] **T1.5 (Dev B):** Develop the Client interface. — **Done**
+  * `AppShell.vue` owns `AppHeader.vue` and `AppFooter.vue` around a single `<router-view>`, so navigation and footer are defined once instead of being repeated per view (`T1.5` was blocked on this).
+  * `Navigation.ts` decides what is visible: *Carte* and the bell for everyone, *Mon espace* / *Commandes* for producers, *Administration* for admins, *Mes paniers* for a buyer or a device holding a basket (the guest path of `ADR-10`), *Connexion* or an avatar menu otherwise.
+  * `LoginView.vue` (`/connexion`) states that the page is for producers and administrators, since ordering needs no account.
+  * Footer: tagline, three-step reminder, access links, privacy promise, OSM/MapLibre credits, university mention.
 
 ## Week 2: Producer & Administration Flow (Storefront, Upload, Geocoding, Validation)
 * [X] **T2.1 (Dev B):** Implement the geocoding service (`geo.admin.ch` / Nominatim) and the image upload with `multer` (`/uploads`). — **Done**
@@ -75,6 +79,11 @@
   * `MyBasketsView.vue` (`/mes-paniers`): status per basket, removed items struck through and labelled "indisponible", total computed from the retained lines only, Accept/Refuse buttons on `OFFER_PROPOSED`.
 * [X] **T3.4 (Dev B):** Develop the "Received Orders" view on the Producer side, allowing an unavailable item to be removed and the offer to be validated. — **Done**
   * `ReceivedOrdersView.vue` (`/producteur/commandes`): per-line checkboxes, **live** recalculated total mirroring the server arithmetic, explicit warning when every line is ticked ("the request will be refused"), and a button that renames itself to "Refuser la demande" in that case.
+  * The list is split into *À traiter* (pending requests and proposed offers), *À préparer* (confirmed) and *Historique* (delivered or refused), so the producer can tell work still to do from work already done.
+* [X] **T3.5 (Dev B):** Close a collected order (`DELIVERED`) and offer an optional confirmation message (`C1-F3`, `C2-F5`). — **Done**
+  * `PATCH /api/farmer/baskets/:id/deliver`: the only transition out of `CONFIRMED`, refused (`409`) on a second delivery or on a basket that was never confirmed.
+  * `baskets.contact_email` + `EmailChannel` (`ADR-11`): one message at acceptance, carrying the reference, the farm and the retained lines. Fire-and-forget, disabled when SMTP is not configured, never able to fail a basket.
+  * `FarmView.vue`: basket per farm with *Ajouter au panier*, a local draft in `localStorage`, an optional e-mail field and a recap.
 
 ## Week 4: Automated Tests (Bonus), GitHub Actions CI & Final Documentation
 * [ ] **T4.1 (Dev B):** Write the unit and API integration tests (Vitest + Supertest) covering all active FRs and the measurable NFRs (`C2-NF1`, `C2-NF2`).
@@ -97,7 +106,6 @@ Why an opaque token rather than the basket id in the cookie: if the cookie were 
 **Also fixed:** `apiFetch` called itself because the refactor script rewrote the `fetch` inside it — every page blew the stack. Caught by exercising the real UI rather than trusting the typecheck. All 19 API calls now go through one wrapper with `credentials: "include"`, so a new endpoint cannot forget the cookie.
 
 **Remaining blockers:**
-1. `T1.5` — the client interface is limited to the map, farm details and "Mes paniers" (no unified `ClientLayout.vue`).
-2. `T4.1`–`T4.3` — no `tests/` directory, no CI workflow. **Outside the scope for now** (course bonus, to be handled on explicit request).
+1. `T4.1`–`T4.3` — no `tests/` directory, no CI workflow. **Outside the scope for now** (course bonus, to be handled on explicit request).
 
 **Naming inconsistency to fix:** `AGENTS.md` and `README.md` reference `specs/task-planning.md`, whereas the actual file is `specs/planning.md`.

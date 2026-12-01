@@ -17,9 +17,15 @@
 6. **ADR-06 — Unified lightweight authentication:** A single `users` table handles the three roles (`CLIENT`, `FARMER`, `ADMIN`) via JWT. No address or GPS field exists on `users` (`C1-NF1`).
 7. **ADR-07 — Server-side authorisation only:** `requireAuth` validates the JWT signature and expiry then **re-reads the user from the database** on every request (the role carried by the token is never treated as truth); `requireRole('FARMER' | 'ADMIN')` then restricts access. Vue Router guards are only a UI convenience and never constitute the security boundary. All producer writes are additionally filtered in SQL by `owner_id = req.user.id`.
 8. **ADR-08 — Buying is not a role:** placing a basket requires an authenticated user, not the `CLIENT` role. Producers and administrators buy food too, so gating checkout on `role = 'CLIENT'` was an artificial restriction. The single combination that makes no sense is ordering from one's own farm, which `createBasket` refuses with `SELF_ORDER` (`409`). `CLIENT` therefore remains a label for "registered to buy", not a permission.
-9. **ADR-10 — Anonymous device identity via a session cookie:** ordering does not require an account (`C1-F3`). Requiring an e-mail address to buy is friction users do not expect, and nothing in the flow needs an identity, so an account becomes a convenience (e-mail reminders) rather than a gate. The first order issues an **opaque 32-byte token** in an `HttpOnly`, `SameSite=Lax` cookie valid 30 days, and only its SHA-256 digest is stored in `guest_sessions`. That cookie is what makes the basket and the notification bell follow the visitor across page loads.
+9. **ADR-10 — Anonymous device identity via a session cookie:** ordering does not require an account (`C1-F3`). Requiring an e-mail address to buy is friction users do not expect, and nothing in the flow needs an identity, so an account becomes a convenience rather than a gate. The first order issues an **opaque 32-byte token** in an `HttpOnly`, `SameSite=Lax` cookie valid 30 days, and only its SHA-256 digest is stored in `guest_sessions`. That cookie is what makes the basket and the notification bell follow the visitor across page loads.
 
-   Why a cookie and not the previous access link: a link puts continuity on the user ("keep this link"), and losing it makes the basket unreachable — a worse experience than the account it replaced. Why an opaque token and not the basket id in the cookie: if the cookie *were* the id, editing `basket_id=1` to `2` would read someone else's order. `HttpOnly` keeps the token out of reach of injected scripts and `SameSite=Lax` blocks cross-site form posts. 30 days is deliberately generous: nobody waits that long for fresh produce, so cross-device sync and expiry are not worth the complexity here. No e-mail is collected from guests: with no e-mail channel it would be personal data with no purpose.
+   Why a cookie and not the previous access link: a link puts continuity on the user ("keep this link"), and losing it makes the basket unreachable — a worse experience than the account it replaced. Why an opaque token and not the basket id in the cookie: if the cookie *were* the id, editing `basket_id=1` to `2` would read someone else's order. `HttpOnly` keeps the token out of reach of injected scripts and `SameSite=Lax` blocks cross-site form posts. 30 days is deliberately generous: nobody waits that long for fresh produce, so cross-device sync and expiry are not worth the complexity here.
+
+   **Revised by ADR-11:** the device cookie remains the identity, but a basket may now also carry an optional contact e-mail, so an order is recoverable in writing even if the cookie is lost.
+
+10. **ADR-11 — Optional contact e-mail for a single confirmation message:** the one weakness of `ADR-10` is that a visitor who clears cookies loses every trace of their order. Requiring an account to avoid that would reintroduce the friction we removed, so instead the client may give an address **when ordering**, and it is stored on the basket (`baskets.contact_email`), never on an account. Exactly one message is sent, when the client accepts the producer's offer, carrying the reference, the farm and the retained lines.
+
+    What it deliberately is not: no marketing, no newsletter, no second use, no address required. A refusal sends nothing, and an empty field simply means "no message". The e-mail is an **optional personal datum**, which is narrower than the previous "we never collect an address" claim and is recorded as such in `traceability.md`. Delivery goes through the existing `NotificationChannel` interface (`ADR-05`) as a `EmailChannel` (`nodemailer`, SMTP), so no controller changed; a send failure is logged and never fails the basket. Without SMTP configuration the channel is not registered at all.
 
 ## 3. SQLite Database Schema
 
@@ -67,11 +73,15 @@ CREATE TABLE baskets (
   guest_session_id INTEGER REFERENCES guest_sessions(id),
   farm_id INTEGER NOT NULL REFERENCES farms(id),
   payment_method TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'PENDING_FARMER' CHECK(status IN ('PENDING_FARMER', 'OFFER_PROPOSED', 'CONFIRMED', 'REJECTED')),
+  status TEXT NOT NULL DEFAULT 'PENDING_FARMER' CHECK(status IN ('PENDING_FARMER', 'OFFER_PROPOSED', 'CONFIRMED', 'DELIVERED', 'REJECTED')),
   total_amount REAL NOT NULL DEFAULT 0,
   -- Short public reference quoted when contacting support about a dispute
   -- (C3-F5). Public by design: it identifies a basket but grants nothing.
   reference TEXT,
+  -- Optional address for the single confirmation message (ADR-11). Attached to
+  -- the basket, never to an account: a visitor without an account must be able
+  -- to recover an order if the device cookie is lost.
+  contact_email TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -137,8 +147,8 @@ The token is signed with `JWT_SECRET` (mandatory when `NODE_ENV=production`, dev
 ### Basket lifecycle (`C1-F3`, `C2-F5`, `C1-F4`)
 
 ```
-                 (client)                     (producer)                (client)
-  [create] ──▶ PENDING_FARMER ──adjust──▶ OFFER_PROPOSED ──accept──▶ CONFIRMED
+                 (client)                     (producer)                (client)          (producer)
+  [create] ──▶ PENDING_FARMER ──adjust──▶ OFFER_PROPOSED ──accept──▶ CONFIRMED ──deliver──▶ DELIVERED
                      │                         │
                      │                         └──refuse──────────▶ REJECTED
                      └──adjust removing all lines──────────────────▶ REJECTED
@@ -149,10 +159,13 @@ The token is signed with `JWT_SECRET` (mandatory when `NODE_ENV=production`, dev
 | create | `POST /api/client/baskets` | — | `PENDING_FARMER` (account **or** guest) |
 | adjust | `PATCH /api/farmer/baskets/:id/adjust` | `PENDING_FARMER` | `OFFER_PROPOSED`, or `REJECTED` if no line survives |
 | accept / refuse | `PATCH /api/client/baskets/:id/respond` | `OFFER_PROPOSED` | `CONFIRMED` / `REJECTED` (account **or** device session) |
+| deliver | `PATCH /api/farmer/baskets/:id/deliver` | `CONFIRMED` | `DELIVERED` |
 
-Any other transition answers `409 INVALID_TRANSITION`. The guard is implemented in the SQL `WHERE` clause rather than in a read-then-write sequence, so two concurrent adjustments cannot both succeed.
+**Why `DELIVERED` exists.** Without it a confirmed basket stayed confirmed forever: the producer's list mixed requests still to prepare with orders already handed over, and the list never emptied. The closure is the producer's alone — the client cannot declare an order collected, because that is the fact only the seller can attest. A second delivery answers `409`, and so does delivering a basket that was never confirmed.
 
-**Schema migration (`ADR-10`).** Relaxing `baskets.client_id` and `notifications.user_id` to nullable cannot be done with `ALTER TABLE` in SQLite, so `db.ts` rebuilds both tables (`foreign_keys = OFF` → copy → rename → `PRAGMA foreign_key_check` → `ON`). Each is guarded by a column check and therefore runs at most once per database. The unique index on `reference` is created **after** the migration, because on a pre-guest database the column does not exist when `SCHEMA_SQL` runs.
+Any other transition answers `409 INVALID_TRANSITION`. The guard is implemented in the SQL `WHERE` clause rather than in a read-then-write sequence, so two concurrent transitions cannot both succeed.
+
+**Schema migration (`ADR-10`, `ADR-11`).** Relaxing `baskets.client_id` and `notifications.user_id` to nullable, extending the basket status enum with `DELIVERED`, and adding `baskets.contact_email` cannot be done with `ALTER TABLE` in SQLite, so `db.ts` rebuilds the affected tables (`foreign_keys = OFF` → copy → rename → `PRAGMA foreign_key_check` → `ON`). The `baskets` rebuild reads the source columns defensively (`contact_email` and `guest_session_id` default to `NULL` when absent), so one migration upgrades any earlier version. Each step is guarded by a column/enum check and therefore runs at most once per database; re-running the boot is a no-op. The unique index on `reference` is created **after** the migration, because on a pre-guest database the column does not exist when `SCHEMA_SQL` runs.
 
 ### Authentication & Notifications (All roles)
 
@@ -168,9 +181,9 @@ Any other transition answers `409 INVALID_TRANSITION`. The guard is implemented 
 
 * `GET /api/client/farms` — Returns all farms with `APPROVED` status (`C1-F1`). **Implemented** (`backend/src/routes/client.ts`, public, no authentication).
 * `GET /api/client/farms/:id` — Details of an approved farm + its product list (`C1-F2`). **Implemented:** returns `404` if the farm does not exist or is not `APPROVED`.
-* `POST /api/client/baskets` — Creates a basket request (`C1-F3`, `C3-F3`). **Implemented:** `201 { basket, reference }`. **Authentication is optional:** with a valid token the basket belongs to the account; without one it belongs to the device, and a guest session cookie is issued (`ADR-10`). No credential is returned in the body, so there is nothing for the client to store. The server never trusts client-supplied prices: it resolves each `productId` against the target farm and stores `unit_price_snapshot` itself. Errors: `400` (empty basket, duplicate product, quantity < 1 or > 999, more than 100 lines, unknown payment method, or a method the farm does not accept), `404` (unknown *or* non-approved farm — same answer), `409 SELF_ORDER` (a producer ordering from their own farm, `ADR-08`).
+* `POST /api/client/baskets` — Creates a basket request (`C1-F3`, `C3-F3`). **Implemented:** `201 { basket, reference }`. **Authentication is optional:** with a valid token the basket belongs to the account; without one it belongs to the device, and a guest session cookie is issued (`ADR-10`). No credential is returned in the body, so there is nothing for the client to store. `contactEmail` is **optional** (`ADR-11`): when absent, `null` or empty, no message is sent; when present it is trimmed, lowercased and validated, and gets exactly one confirmation message on acceptance. The server never trusts client-supplied prices: it resolves each `productId` against the target farm and stores `unit_price_snapshot` itself. Errors: `400` (empty basket, duplicate product, quantity < 1 or > 999, more than 100 lines, unknown payment method, a method the farm does not accept, or a malformed `contactEmail`), `404` (unknown *or* non-approved farm — same answer), `409 SELF_ORDER` (a producer ordering from their own farm, `ADR-08`).
 * `GET /api/client/baskets` — Lists the caller's baskets, newest first. **Implemented:** authentication is optional; the recipient is the account (JWT) or the anonymous device session (cookie). Reading never issues a cookie, and a visitor with neither simply gets `[]` rather than `401`.
-* `PATCH /api/client/baskets/:id/respond` — Accepts (`CONFIRMED`) or refuses (`REJECTED`) an offer (`C1-F4`). **Implemented:** `200 { basket }`, `400` when `accept` is not a boolean, `404` for a foreign/unknown basket, `409 INVALID_TRANSITION` unless the basket is `OFFER_PROPOSED`.
+* `PATCH /api/client/baskets/:id/respond` — Accepts (`CONFIRMED`) or refuses (`REJECTED`) an offer (`C1-F4`). **Implemented:** `200 { basket }`, `400` when `accept` is not a boolean, `404` for a foreign/unknown basket, `409 INVALID_TRANSITION` unless the basket is `OFFER_PROPOSED`. Accepting also sends the single confirmation message when the basket has a `contactEmail` (`ADR-11`); a refusal sends nothing.
 
 ### Producer area (`/api/farmer/*` — `FARMER` role required)
 
@@ -183,12 +196,14 @@ Any other transition answers `409 INVALID_TRANSITION`. The guard is implemented 
 * `PUT /api/farmer/products/:id` & `DELETE /api/farmer/products/:id` — Modifies or deletes a product (`C2-F3`). **Implemented:** `404` if the product does not belong to the producer (isolation is achieved by joining on `farms.owner_id`).
 * `GET /api/farmer/baskets` — Lists the baskets received for their farm, newest first. **Implemented.**
 * `PATCH /api/farmer/baskets/:id/adjust` — Removes unavailable items, recalculates the total and submits the offer (`C2-F5`, `C3-F3`). **Implemented:** `200 { basket }`. The total is always recomputed server-side from the price snapshot; removed lines keep `removed_by_farmer = 1` so the client can see *what* was dropped instead of it silently vanishing. Removing **every** line yields `REJECTED` rather than an empty offer. Errors: `400` (invalid item id), `404` (foreign/unknown basket), `409 INVALID_TRANSITION` unless the basket is `PENDING_FARMER`.
+* `PATCH /api/farmer/baskets/:id/deliver` — Marks a confirmed order as collected (`C2-F5`). **Implemented:** `200 { basket }` with `status = 'DELIVERED'`, and the client is notified. Errors: `400` (invalid id), `404` (foreign/unknown basket), `409 INVALID_TRANSITION` unless the basket is `CONFIRMED` — so a second delivery, or delivering a basket that was never confirmed, is refused rather than silently accepted.
 
 ### Administrator area (`/api/admin/*` — `ADMIN` role required)
 
 **Implementation:** `backend/src/routes/admin.ts` (deliberately minimal for now).
 
 * `GET /api/admin/farms/pending` — Lists farms with `PENDING_APPROVAL` status, oldest first (`C3-F1`). **Implemented.**
+* `GET /api/admin/farms/approved` — Lists farms already published, alphabetical (`C3-F1`). **Implemented:** read-only overview; approving and editing stay separate concerns, so the admin can verify what is live without gaining a write path on it.
 * `GET /api/admin/baskets/:reference` — Identifies the basket a client is quoting during a dispute (`C3-F5`). **Implemented:** returns the basket with its account-or-guest identity and status; `400` for a malformed reference, `404` for an unknown one. Read-only on purpose: arbitration stays off-platform, and letting the administrator answer *as* the client would blur who agreed to what.
 * `PATCH /api/admin/farms/:id/status` — Approves (`APPROVED`) or rejects (`REJECTED`) a farm (`C3-F1`). **Implemented:** only those two transitions are accepted (`400` otherwise), `404` if the id is unknown.
 
@@ -196,6 +211,14 @@ Any other transition answers `409 INVALID_TRANSITION`. The guard is implemented 
 
 ## 5. Frontend Component Structure (`frontend/src/`)
 
-* **Current structure:** `App.vue` (navbar + bell + `<router-view>`), `router.ts` (6 routes), `auth.ts` (reactive store + `authHeaders`), `api.ts` (shared types, typed calls, single `apiFetch` wrapper that sends the guest cookie), `markdown.ts` (lazy-loaded Markdown preview). Views: `ClientView.vue` (MapLibre map + popups), `FarmView.vue` (farm details + basket composition, no login required), `MyBasketsView.vue` (baskets of the account **or** the device, accept/refuse), `FarmerView.vue` (producer area), `ReceivedOrdersView.vue` (producer order handling), `AdminView.vue` (farm validation). Components: `FarmEditor.vue`, `ProductManager.vue`, `AuthModal.vue`, `NotificationBell.vue`, `FarmLocationMap.vue` (read-only position preview used by the admin queue); `maplibre.ts` holds the idempotent MapLibre loader shared by `ClientView.vue` and `FarmLocationMap.vue`.
-* **Layouts (not delivered):** `ClientLayout.vue` (map + bell + my baskets), `FarmerLayout.vue` (storefront/products/orders menu + bell), `AdminLayout.vue`. The areas are currently flat views plus a shared navbar.
-* **Shared components:** `NotificationBell.vue` (delivered) — visible to every visitor, guest included, polling `GET /api/notifications` every 30 s and showing an unread badge. It is deliberately not gated on authentication, since the server resolves guests from their cookie.
+* **Shell:** `App.vue` renders `AppShell.vue`, which owns `AppHeader.vue` and `AppFooter.vue` around a single `<router-view>`. This replaces the former per-view flat pages plus a navbar duplicated in `App.vue`: the navigation is now defined once, and the footer is reachable by scrolling on every page (`T1.5`).
+* **Navigation (`AppHeader.vue`):** always visible — brand, *Carte*, the notification bell, the theme toggle and the session controls (*Connexion* or an avatar menu with name, role, address and *Se déconnecter*). Role-specific entries appear only when usable: *Mon espace* and *Commandes* for a producer, *Administration* for an admin, *Mes paniers* for a buyer. The rule lives in `navigation.ts`, not in the template, so the same decision is not re-implemented in the footer.
+* **"Mes paniers" visibility:** shown to an authenticated buyer, and to any visitor whose device already has a basket. Producers and administrators without a basket of their own do not see it — their space is the order list. The hint comes from `GET /api/client/baskets` (re-read on boot, on focus, and after a basket is placed), never from a guess.
+* **Sign-in (`LoginView.vue`, `/connexion`):** states explicitly that the page is for **producers and administrators**, and that ordering needs no account. `AuthModal.vue` therefore offers a single registration role (`FARMER`); the `CLIENT` option was removed because a customer account no longer serves any purpose.
+* **Routes:** `router.ts` (7 routes), `auth.ts` (reactive store + `authHeaders`), `navigation.ts` (role and basket visibility), `theme.ts` (light/dark preference), `api.ts` (shared types, typed calls, single `apiFetch` wrapper that sends the guest cookie), `markdown.ts` (lazy-loaded Markdown preview).
+* **Views:** `ClientView.vue` (MapLibre map, framed on every approved farm), `FarmView.vue` (farm details + per-farm basket with *Ajouter au panier*, optional confirmation e-mail, no login required), `MyBasketsView.vue` (baskets of the account **or** the device, accept/refuse), `FarmerView.vue` (producer area), `ReceivedOrdersView.vue` (producer orders split into *À traiter* / *À préparer* / *Historique*), `AdminView.vue` (validation queue, position check, published farms), `LoginView.vue`.
+* **Other components:** `FarmEditor.vue`, `ProductManager.vue`, `NotificationBell.vue`, `FarmLocationMap.vue`, `ThemeToggle.vue`; `maplibre.ts` holds the idempotent MapLibre loader shared by `ClientView.vue` and `FarmLocationMap.vue`.
+* **Design tokens (`style.css`):** colours are declared once in `@theme` (`surface`, `surface-muted`, `surface-raised`, `ink`, `ink-muted`, `line`, `brand-*`, `honey-*`) and overridden under `.dark`. Views use `bg-surface` / `text-ink` / `border-line` instead of `bg-white` / `text-gray-900`, so dark mode is a variable swap rather than a second set of classes. The palette is a muted leaf green with a honey accent; every text pairing targets at least 4.5:1 contrast.
+* **Theme:** `.dark` on `<html>` wins over the OS preference; without an explicit choice the OS setting is followed, and *soleil / lune* in the header remembers the visitor's decision in `localStorage`.
+* **Basket draft:** `FarmView.vue` keeps the not-yet-sent basket per farm in `localStorage` (`panierfermier.draft.<farmId>`), so a reload does not lose the selection. It is cleared once the request is sent. This is purely client-side: the server still receives one complete basket (`ADR-10` untouched).
+* **Shared components:** `NotificationBell.vue` — visible to every visitor, guest included, polling `GET /api/notifications` every 30 s and showing an unread badge. A notification that refers to a basket is actionable: clicking it marks it read and opens the page where the recipient can act (producer orders or *Mes paniers*). It is deliberately not gated on authentication, since the server resolves guests from their cookie.

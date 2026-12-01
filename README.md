@@ -13,7 +13,9 @@ A privacy-first web application connecting local agricultural producers with con
 * **Storefront & Stock-Free Catalog (`C2-F1` – `C2-F4`):** Producers create their farm profile with mandatory physical address (automatically geocoded on the backend via the Swiss federal **geo.admin.ch** API with Nominatim fallback), local banner image upload (`multer`), opening hours, and a product catalog without stock counters.
 * **Interactive Basket Negotiation (`C1-F3`, `C1-F4`, `C2-F5`, `C3-F3`):** Clients compose a basket and select a farm-gate payment method (`CASH`, `TWINT_FARM`, `CARD_FARM`). Producers review requests, remove unavailable items, and submit an automatically recalculated offer (`0%` platform commission) for final client confirmation.
 * **Admin Farm Verification (`C3-F1`):** New farm storefronts remain hidden (`PENDING_APPROVAL`) until manually approved by an administrator. Subsequent updates by approved farmers publish immediately (`C2-F4`).
-* **Extensible Internal Notifications (`C3-F2`):** Order state transitions trigger in-app notifications backed by SQLite, designed with a channel interface (`NotificationChannel`) to support future e-mail delivery.
+* **Extensible Internal Notifications (`C3-F2`):** Order state transitions trigger in-app notifications backed by SQLite, behind a `NotificationChannel` interface. An optional `EmailChannel` (`nodemailer`, SMTP) sends a single confirmation message with the basket reference when the client accepted the offer.
+* **Order closure (`C2-F5`):** The producer marks a confirmed order as collected (`DELIVERED`), which moves it out of the "to prepare" list into the history.
+* **Role-aware interface:** Producers and administrators sign in; buyers need no account. The navigation shows only what the current role can use, with a light/dark theme switch and a footer on every page.
 
 ### Deferred Requirements (Out of A2 Scope)
 * **Online Payments & 7-Day Escrow (`C1-F5`, `C3-F4`, `C3-F5`, `C1-NF2`):** Stripe integration, online escrow holding, and financial dispute arbitration are deferred to keep the prototype focused on core discovery, negotiation, and verification workflows.
@@ -24,7 +26,7 @@ A privacy-first web application connecting local agricultural producers with con
 
 * **Language:** TypeScript (end-to-end across client, server, and test suites)
 * **Frontend (`frontend/`):** Vue 3 (Composition API), Tailwind CSS, Vue Router, MapLibre GL JS
-* **Backend (`backend/`):** Node.js, Express, SQLite (`better-sqlite3`), Multer (local image uploads), `bcrypt` & `jsonwebtoken` (JWT role-based authentication)
+* **Backend (`backend/`):** Node.js, Express, SQLite (`better-sqlite3`), Multer (local image uploads), `bcrypt` & `jsonwebtoken` (JWT role-based authentication), `nodemailer` (optional confirmation e-mail)
 * **Testing & CI (`tests/`, `.github/workflows/`):** Vitest + Supertest (unit, integration, NFR performance benchmarks), Playwright (end-to-end tests), GitHub Actions (automated tests & PlantUML SVG rendering)
 
 ---
@@ -39,11 +41,16 @@ UNIFR_RE_PROJECT_I/
 │   └── diagrams/                # Compiled SVG UML diagrams generated from REQUIREMENTS.md
 ├── frontend/                    # Vue 3 + Tailwind CSS Single Page Application
 │   ├── src/
-│   │   ├── components/          # Shared components (FarmMap, NotificationBell, AuthModal)
-│   │   ├── layouts/             # Role-specific layouts (ClientLayout, FarmerLayout, AdminLayout)
-│   │   ├── views/               # Client, Producer, and Administrator pages
-│   │   ├── router/              # Vue Router configuration
-│   │   └── stores/              # Authentication & application state
+│   │   ├── components/          # AppShell, AppHeader, AppFooter, AuthModal, NotificationBell,
+│   │   │                        # FarmEditor, ProductManager, FarmLocationMap, ThemeToggle
+│   │   ├── views/               # ClientView, LoginView, FarmView, MyBasketsView,
+│   │   │                        # FarmerView, ReceivedOrdersView, AdminView
+│   │   ├── api.ts               # Typed API calls (single apiFetch wrapper, guest cookie)
+│   │   ├── auth.ts              # Reactive session store
+│   │   ├── navigation.ts        # Role- and basket-aware navigation state
+│   │   ├── theme.ts             # Light/dark preference
+│   │   ├── router.ts            # Vue Router configuration
+│   │   └── style.css            # Tailwind import + design tokens (light/dark)
 │   └── package.json
 ├── backend/                     # Node.js + Express + SQLite REST API
 │   ├── src/
@@ -51,7 +58,7 @@ UNIFR_RE_PROJECT_I/
 │   │   ├── middleware/          # JWT authentication & role isolation (requireAuth, requireRole)
 │   │   ├── repositories/        # SQL data access (users)
 │   │   ├── routes/              # /api/auth, /api/client, /api/farmer, /api/admin, /api/notifications
-│   │   ├── services/            # Geocoder (geo.admin.ch), NotificationService, pricing, passwords, JWT
+│   │   ├── services/            # Geocoder (geo.admin.ch), NotificationService, EmailChannel, pricing
 │   │   ├── types/               # Domain models & Express `req.user` augmentation
 │   │   ├── db.ts                # SQLite connection, schema & indexes
 │   │   ├── seed.ts              # Demo dataset (1 admin, 1 client, 2 farms)
@@ -64,7 +71,7 @@ UNIFR_RE_PROJECT_I/
 │   ├── requirements/            # Categorized FRs and NFRs (fr-client, fr-farmer, fr-admin, nfr)
 │   ├── system-overview.md       # Vision, personas, active scenarios, and A1 model links
 │   ├── design.md                # Technical architecture, ADRs, SQLite schema, REST API contract
-│   ├── task-planning.md         # 4-week implementation & testing roadmap
+│   ├── planning.md              # 4-week implementation & testing roadmap
 │   └── traceability.md          # A1 <-> A2 traceability matrix, test evidence, and deviations
 ├── tests/                       # Automated test suites (Bonus)
 │   ├── unit/                    # Pricing, privacy constraints, notification service
@@ -92,7 +99,7 @@ cd UNIFR_RE_PROJECT_I
 ```bash
 cd backend
 npm install
-cp .env.example .env   # then set JWT_SECRET
+cp .env.example .env   # then set JWT_SECRET; SMTP_USER / SMTP_PASSWORD enable the confirmation e-mail
 npm run dev
 ```
 * The Express API starts on `http://localhost:3000`.
@@ -112,30 +119,31 @@ npm run dev
 
 ## 5. Usage & Demo Accounts
 
-The application serves three distinct interfaces within a single Vue 3 SPA, backed by server-side JWT role enforcement:
+Buying needs **no account**: a visitor composes a basket on a farm page and the order follows their device (session cookie). Accounts exist for the two roles that manage something — producers and administrators — and are created from `/connexion`.
 
 | Role | Interface Route | Demo Email | Demo Password | Capabilities |
 | :--- | :--- | :--- | :--- | :--- |
-| **Client** | `/` | `clara@example.ch` | `password123` | Explore approved farms on map, view storefronts, compose baskets, accept/reject offers |
-| **Producer** | `/producteur` | `marc@example.ch` | `password123` | Owner of *Ferme des Tilleuls* (`APPROVED`): edit storefront, upload banner, manage products (no stock), adjust incoming baskets |
+| **Visitor / Client** | `/` | `clara@example.ch` | `password123` | Explore the map, view storefronts, compose a basket per farm, accept/refuse offers. Works without signing in; the seeded `CLIENT` account is kept for demos |
+| **Producer** | `/producteur` | `marc@example.ch` | `password123` | Owner of *Ferme des Tilleuls* (`APPROVED`): edit storefront, upload banner, manage products (no stock), adjust incoming baskets, mark orders as collected |
 | **Producer** | `/producteur` | `anna@example.ch` | `password123` | Owner of *Ferme du Vully* (`PENDING_APPROVAL`): handy for demoing the admin approval workflow |
-| **Administrator** | `/admin` | `sophie@example.ch` | `password123` | Review pending farm registrations and approve or reject publication |
+| **Administrator** | `/admin` | `sophie@example.ch` | `password123` | Review pending registrations, check the geocoded position on a map, approve or reject, and see the published farms |
 
-*(Public visitors can also explore the map and view approved farm pages without logging in, or register a new `CLIENT` or `FARMER` account directly via the UI.)*
+*The login form lists these accounts as one-click buttons in development (`GET /api/demo/accounts`, mounted only when `NODE_ENV` is not `production`).*
 
 ---
 
 ## 6. Running Automated Tests
 
-Automated unit, integration, NFR performance, and end-to-end tests are located in `tests/` and run automatically on every push via GitHub Actions:
+> **Status:** the automated suites (`T4.1`–`T4.3`) are **not written yet** — there is currently no `tests/` directory and no CI workflow. Everything is verified manually; the exact checks performed are listed in [`specs/traceability.md`](./specs/traceability.md). This section will be completed when the suites land.
+
+Planned layout once the suites exist:
 
 ```bash
-# Run unit & API integration tests (Vitest + Supertest)
-cd server
+# Unit & API integration tests (Vitest + Supertest)
+cd tests
 npm test
 
-# Run End-to-End browser tests (Playwright)
-cd ../tests
+# End-to-end browser tests (Playwright)
 npx playwright test
 ```
 
@@ -147,7 +155,7 @@ npx playwright test
 * **System Overview:** [`specs/system-overview.md`](./specs/system-overview.md)
 * **Categorized Requirements:** [`specs/requirements/`](./specs/requirements/)
 * **Technical Design & API Contract:** [`specs/design.md`](./specs/design.md)
-* **Task Roadmap:** [`specs/task-planning.md`](./specs/task-planning.md)
+* **Task Roadmap:** [`specs/planning.md`](./specs/planning.md)
 * **Traceability & Deviations:** [`specs/traceability.md`](./specs/traceability.md)
 
 ---
@@ -158,7 +166,8 @@ In accordance with the course guidelines for AI co-engineering:
 * **AI Tools Used:** Google Gemini / Google Antigravity / Pi.dev harness / Deepseek V4.1 Flash / other LLM coding assistants.
 * **Scope of AI Assistance:**
   * Structuring and refining the SDD Markdown artifacts (`specs/*`, `AGENTS.md`, `README.md`) from the Assignment 1 specification.
-  * Scaffolding boilerplate code for the Express REST endpoints, SQLite schema, Vue 3 views/layouts, and automated test cases (Vitest, Supertest, Playwright).
+  * Scaffolding and refactoring code: Express REST endpoints, SQLite schema and migrations, Vue 3 views and components, the design-token/dark-mode layer, and later the Vitest/Supertest/Playwright suites.
+  * Reviewing the codebase for inconsistencies between the documentation and the implementation (stale claims, documented endpoints that did not exist, untested requirements), with no automatic commit of unverified changes.
 * **Manual Engineering & Verification:** Both team members manually designed the system scope, configured the MapLibre GL JS integration, reviewed and adapted all generated TypeScript code, executed end-to-end verification against the requirements in `specs/traceability.md`, and take full responsibility for the final implementation.
 
 ---

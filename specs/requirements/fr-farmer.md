@@ -31,3 +31,4 @@
 * **Inputs:** `basketId`, list of `lineItemIds` to remove.
 * **Preconditions:** Basket with `PENDING_FARMER` status belonging to the connected producer's farm.
 * **Acceptance criteria:** Removing an item recalculates the total (`C3-F3`), moves the status to `OFFER_PROPOSED` and sends an internal notification to the client (`C3-F2`); if all items are removed, the request moves to `REJECTED`.
+* **Order closure:** once the client has collected the basket, the producer marks it as `DELIVERED` (`PATCH /api/farmer/baskets/:id/deliver`, only from `CONFIRMED`). This is the only way a confirmed basket leaves the "to prepare" list, and the client is notified. A second delivery, or delivering a basket that was never confirmed, is refused with `409`.

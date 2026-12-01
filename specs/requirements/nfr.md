@@ -2,9 +2,9 @@
 
 ## C1-NF1 - Privacy
 * **ID:** `C1-NF1`
-* **A2 status:** Included
+* **A2 status:** Included (revised by `ADR-11`: an optional contact address may be attached to a basket)
 * **Description:** The application must neither request access to the client device's GPS sensor nor store any personal postal address for consumers.
-* **Measurable criterion:** An inspection of the frontend code finds no call to `navigator.geolocation`, and the SQLite schema of client users contains no address or coordinate field.
+* **Measurable criterion:** An inspection of the frontend code finds no call to `navigator.geolocation`, and the SQLite schema of client users contains no address or coordinate field. The only optional personal datum is `baskets.contact_email`, which is not required to order, is never copied onto a user profile, and is used solely for the confirmation message of the basket it was given for.
 
 ## C1-NF2 - Payment security
 * **ID:** `C1-NF2`
